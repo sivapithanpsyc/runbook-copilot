@@ -1,2 +1,45 @@
-fastapi
-uvicorn
+# RunbookCopilot Python dependencies
+# Install with: python -m pip install -r requirements.txt
+#
+# For reproducible deployments, resolve and commit a fully pinned lock file
+# (for example, requirements-lock.txt) for your target Python/platform.
+# NGINX and PostgreSQL/Qdrant/Redis servers are external services; they are
+# not installed through pip.
+
+# API and configuration
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4,<3.0
+python-multipart>=0.0.9,<1.0
+
+# Retrieval, embeddings, and vector database
+qdrant-client>=1.11,<2.0
+sentence-transformers>=3.0,<6.0
+
+# LLM access and orchestration
+groq>=0.11,<1.0
+litellm>=1.50,<2.0
+langchain>=0.3,<2.0
+langchain-core>=0.3,<2.0
+langgraph>=0.2,<2.0
+
+# Cache and persistence
+redis>=5.0,<7.0
+sqlalchemy>=2.0,<3.0
+psycopg[binary]>=3.2,<4.0
+alembic>=1.13,<2.0
+
+# Observability
+langfuse>=2.50,<4.0
+
+# Security and resilience
+slowapi>=0.1.9,<1.0
+tenacity>=9.0,<10.0
+
+# Testing and code quality
+pytest>=8.3,<10.0
+pytest-asyncio>=0.24,<2.0
+httpx>=0.27,<1.0
+ruff>=0.6,<1.0
+mypy>=1.11,<2.0
