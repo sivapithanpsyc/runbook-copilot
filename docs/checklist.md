@@ -7,24 +7,24 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 ---
 
 ## Step 0: Setup
-- [ ] Virtualenv created and `pip install -r requirements.txt` succeeds
-- [ ] `compose.yaml` has `postgres`, `qdrant`, `redis`
-- [ ] `.env` created from `.env.example`, `GROQ_API_KEY` set
-- [ ] `.gitignore` covers `.env`, `.venv/`, `__pycache__/`, local data folders
-- [ ] `docker compose up -d` starts all three services
-- [ ] Qdrant dashboard opens at `localhost:6333/dashboard`
-- [ ] `redis-cli ping` returns `PONG`
+- [x] Virtualenv created and `pip install -r requirements.txt` succeeds
+- [x] `compose.yaml` has `postgres`, `qdrant`, `redis`
+- [x] `.env` created from `.env.example`, `GROQ_API_KEY` set
+- [x] `.gitignore` covers `.env`, `.venv/`, `__pycache__/`, local data folders
+- [x] `docker compose up -d` starts all three services
+- [x] Qdrant dashboard opens at `localhost:6333/dashboard`
+- [x] `redis-cli ping` returns `PONG`
 
 ## Step 1: Skeleton and logging
-- [ ] `config.py` loads and validates settings from `.env`
-- [ ] App refuses to start when a required setting is missing
-- [ ] `GROQ_API_KEY` is available to LiteLLM (via `python-dotenv` or exported in config)
-- [ ] `logging_config.py` prints `key=value` lines
-- [ ] Every request gets a `req_id`, shown on all its log lines
-- [ ] Middleware logs `request.start` and `request.done` with `took_ms`
-- [ ] Startup log shows model names and URLs, with no secrets
-- [ ] `GET /health` returns ok
-- [ ] Model name comes from `.env`, not hardcoded
+- [x] `config.py` loads and validates settings from `.env`
+- [x] App refuses to start when a required setting is missing
+- [x] `GROQ_API_KEY` is available to LiteLLM (via `python-dotenv` or exported in config)
+- [x] `logging_config.py` prints `key=value` lines
+- [x] Every request gets a `req_id`, shown on all its log lines
+- [x] Middleware logs `request.start` and `request.done` with `took_ms`
+- [x] Startup log shows model names and URLs, with no secrets
+- [x] `GET /health` returns ok
+- [x] Model name comes from `.env`, not hardcoded
 
 ## Step 2: Chunking
 - [ ] Sample runbook added in `samples/`

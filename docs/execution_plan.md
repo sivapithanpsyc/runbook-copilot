@@ -49,10 +49,10 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 
 ## Step overview
 
-| # | Step | Result |
-|---|---|---|
-| 0 | Setup | Services running |
-| 1 | Skeleton and logging | API runs, logs have request IDs |
+| # | Step | Result | Status |
+|---|---|---|---|
+| 0 | Setup | Services running | Complete |
+| 1 | Skeleton and logging | API runs, logs have request IDs | Complete |
 | 2 | Chunking | Markdown becomes chunks (script) |
 | 3 | Embeddings | Chunks become vectors (script) |
 | 4 | Qdrant store and search | Search works (script) |
