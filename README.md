@@ -77,6 +77,7 @@ runbookcopilot/
 ├── app/
 │   ├── main.py
 │   ├── config.py
+│   ├── logging_config.py
 │   ├── api/ (routes/documents.py, routes/chat.py, dependencies.py)
 │   ├── services/ (chunking, embeddings, retrieval, generation, cache)
 │   ├── graph/ (workflow.py, state.py)
@@ -106,6 +107,7 @@ Tables are created on startup with `Base.metadata.create_all()`. There are no mi
 ## Configuration (`.env.example`)
 
 ```dotenv
+APP_ENV=development
 GROQ_API_KEY=
 LLM_MODEL=groq/<model-name>          # check Groq's current model list
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
