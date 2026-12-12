@@ -24,7 +24,7 @@ async def stream_tokens(query: str) -> AsyncIterator[str]:
     first_token_time = None
 
     response = await acompletion(
-        model="groq/llama-3.1-8b-instant",
+        model="groq/openai/gpt-oss-20b",
         messages=[{"role": "user", "content": query}],
         stream=True,
     )
