@@ -146,6 +146,11 @@ rabbitmq-data/
 # ActiveMQ
 activemq-data/
 
+# Local development service data (when using bind mounts instead of named volumes)
+postgres_data/
+qdrant_data/
+redis_data/
+
 # SageMath parsed files
 *.sage.py
 
