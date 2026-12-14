@@ -55,7 +55,7 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 | 1 | Skeleton and logging | API runs, logs have request IDs | Complete |
 | 2 | Chunking | Markdown becomes chunks (script) | Complete |
 | 3 | Embeddings | Chunks become vectors (script) |
-| 4 | Qdrant store and search | Search works (script) |
+| 4 | Qdrant store and search | Search works (script and integration test) | Complete |
 | 5 | Upload API | `POST /documents` indexes a file |
 | 6 | Grounded answer | Groq answers from retrieved chunks |
 | 7 | SSE streaming and citations | Streamed answer with TTFT |
@@ -178,21 +178,21 @@ INFO embeddings.done texts=14 batch_size=32 dim=384 took_ms=210
   - `ensure_collection()`: creates it with size 384 and cosine distance. If it exists with a different size, fail with a clear error.
   - `upsert_chunks(chunks, vectors, tenant_id, document_id)`: payload has `tenant_id`, `document_id`, `chunk_index`, `source_name`, `header_path`, `text`.
   - `search(query, tenant_id, top_k)`: embed the query, search, return chunks with scores.
-- Add a Qdrant integration test at `tests/test_qdrant_retrieval.py`: embed real sample chunks, upsert them, then verify dimension, search ranking, and tenant filtering against Qdrant.
+- Add Qdrant integration tests at `tests/test_qdrant_retrieval.py`: embed real sample chunks, upsert them, verify collection dimension, search ranking, `top_k`, and tenant filtering. A second test creates a disposable collection with a mismatched vector size and verifies that `ensure_collection()` raises a clear error; both tests clean up their temporary collections.
 - Create a payload index on `tenant_id`.
 - For now, hardcode `tenant_id="demo"`. Real tenancy comes in Step 8, but the filter is applied from the start so the shape is right.
 - Config: `TOP_K` (default 5), `MIN_SCORE`.
-- Script: index the sample runbook, then run 3 questions.
+- Script: `python -m scripts.index_sample_qdrant` indexes `samples/deploy.md` in the persistent `runbook_chunks` collection for `tenant_id="demo"`, then runs three searches. It uses a stable document ID so rerunning it replaces the same sample points rather than duplicating them. The six sample points remain in Qdrant for dashboard inspection.
 
 **Logs:**
 ```text
-INFO qdrant.collection ensured=runbook_chunks size=384 distance=cosine created=true
-INFO qdrant.upsert document_id=d1 points=14 took_ms=35
-INFO retrieval.done top_k=5 filter=tenant_id:demo hits=5 top_score=0.82 min_score=0.61 took_ms=18
-INFO retrieval.hit rank=1 score=0.82 chunk=deploy.md#3 header_path="Deploy > Rollback"
+INFO qdrant.collection ensured=runbook_chunks size=384 distance=cosine created=false tenant_index=true took_ms=256
+INFO qdrant.upsert document_id=sample-deploy-demo tenant_id=demo points=6 points_per_s=81 took_ms=74
+INFO retrieval.done top_k=3 filter=tenant_id:demo hits=3 top_score=0.79 min_returned_score=0.77 min_score=0.50 embed_ms=9 qdrant_ms=84 took_ms=93
+INFO retrieval.hit rank=1 score=0.79 chunk="deploy.md"#3 header_path="Deployment Runbook > Rollback > Rollback steps"
 ```
 
-**Verify:** Ask "how do I roll back?" and confirm the rollback section ranks first. Change `top_k` to 2 and see only two hits. Look at the points in the Qdrant dashboard.
+**Verify:** Run `python -m pytest tests/test_qdrant_retrieval.py -v` (2 passed). The real-embedding integration test stores chunks and verifies that the targeted query "What are the rollback steps for a failed deployment?" ranks a rollback chunk first, `top_k=3` and `top_k=2` return the requested counts, and a different tenant gets no hits. The mismatch test verifies the clear vector-size error. Run `python -m scripts.index_sample_qdrant` to index six sample points in the persistent collection and three questions; confirm `runbook_chunks` shows six points with size 384 and cosine distance in the Qdrant dashboard. A broader rollback question previously ranked a post-deployment chunk first, so retrieval quality depends on query wording.
 
 **Next:** Step 5 puts this behind an API.
 

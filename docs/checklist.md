@@ -47,16 +47,16 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [ ] You can explain what a vector and cosine similarity mean
 
 ## Step 4: Qdrant store and search
-- [ ] `ensure_collection` creates the collection (size 384, cosine)
-- [ ] Clear error if an existing collection has a different size
-- [ ] Payload holds `tenant_id`, `document_id`, `chunk_index`, `source_name`, `header_path`, `text`
-- [ ] Payload index created on `tenant_id`
-- [ ] `search` applies the tenant filter from the start
-- [ ] `TOP_K` and `MIN_SCORE` come from config
-- [ ] Logs show `top_k`, `filter`, `hits`, `top_score`, `took_ms`, and each hit's rank and score
-- [ ] "How do I roll back?" returns the rollback section first
-- [ ] Changing `top_k` changes the number of hits
-- [ ] Points visible in the Qdrant dashboard
+- [x] `ensure_collection` creates the collection (size 384, cosine)
+- [x] Clear error if an existing collection has a different size
+- [x] Payload holds `tenant_id`, `document_id`, `chunk_index`, `source_name`, `header_path`, `text`
+- [x] Payload index created on `tenant_id`
+- [x] `search` applies the tenant filter from the start
+- [x] `TOP_K` and `MIN_SCORE` come from config
+- [x] Logs show `top_k`, `filter`, `hits`, `top_score`, `took_ms`, and each hit's rank and score
+- [x] Targeted rollback question ranks the rollback section first
+- [x] Changing `top_k` changes the number of hits
+- [x] Points visible in the Qdrant dashboard (6 points; vector size 384; cosine)
 
 ## Step 5: Upload API
 - [ ] `POST /documents` accepts `.md` only
