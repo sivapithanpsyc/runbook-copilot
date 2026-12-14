@@ -158,6 +158,11 @@ INFO embeddings.done texts=14 batch_size=32 dim=384 took_ms=210
 
 **Verify:** The dimension equals `EMBEDDING_DIMENSION`. The related question scores clearly higher than the unrelated one.
 
+**Testing plan (three layers):**
+1. **Unit tests now:** Add `tests/test_embeddings.py`. Replace `TextEmbedding` with a small fake model so tests do not download the model. Check batched document vectors, query vectors, dimensions, and a clear failure when the configured dimension is wrong.
+2. **Local model check now:** Run a script using `samples/deploy.md`, embed its chunks with the real local model, and compare cosine similarity for a related and an unrelated question. This checks retrieval signal without Qdrant.
+3. **Qdrant integration in Step 4:** After Qdrant is available, test collection dimension, upsert, search ranking, and tenant filtering against stored vectors.
+
 **Next:** Step 4 stores these vectors.
 
 ---
