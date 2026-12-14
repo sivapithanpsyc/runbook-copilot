@@ -161,7 +161,7 @@ INFO embeddings.done texts=14 batch_size=32 dim=384 took_ms=210
 **Testing plan (three layers):**
 1. **Unit tests now:** Add `tests/test_embeddings.py`. Replace `TextEmbedding` with a small fake model so tests do not download the model. Check batched document vectors, query vectors, dimensions, and a clear failure when the configured dimension is wrong.
 2. **Local model check now:** Run a script using `samples/deploy.md`, embed its chunks with the real local model, and compare cosine similarity for a related and an unrelated question. This checks retrieval signal without Qdrant.
-3. **Qdrant integration in Step 4:** After Qdrant is available, test collection dimension, upsert, search ranking, and tenant filtering against stored vectors.
+3. **Next test — Qdrant integration in Step 4:** Add `tests/test_qdrant_retrieval.py`. Use the real local embedding model to embed the sample runbook chunks and questions, store the vectors in Qdrant, and search them back. Check that the collection uses the configured vector dimension, the rollback question ranks the rollback chunk first, and a search for a different tenant does not return the demo tenant's points. Keep this separate from the fast fake-model unit tests above: this integration test checks that embeddings and Qdrant work together end to end. Run it only after the Qdrant service is available.
 
 **Next:** Step 4 stores these vectors.
 
@@ -178,6 +178,7 @@ INFO embeddings.done texts=14 batch_size=32 dim=384 took_ms=210
   - `ensure_collection()`: creates it with size 384 and cosine distance. If it exists with a different size, fail with a clear error.
   - `upsert_chunks(chunks, vectors, tenant_id, document_id)`: payload has `tenant_id`, `document_id`, `chunk_index`, `source_name`, `header_path`, `text`.
   - `search(query, tenant_id, top_k)`: embed the query, search, return chunks with scores.
+- Add a Qdrant integration test at `tests/test_qdrant_retrieval.py`: embed real sample chunks, upsert them, then verify dimension, search ranking, and tenant filtering against Qdrant.
 - Create a payload index on `tenant_id`.
 - For now, hardcode `tenant_id="demo"`. Real tenancy comes in Step 8, but the filter is applied from the start so the shape is right.
 - Config: `TOP_K` (default 5), `MIN_SCORE`.
