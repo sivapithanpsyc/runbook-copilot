@@ -58,7 +58,7 @@ Redis, Qdrant, PostgreSQL and NGINX are services. Run them with Docker Compose.
 
 | Concept | What you learn | File |
 |---|---|---|
-| Chunking | Split on Markdown headers, keep the header path for citations | `services/chunking.py` |
+| Chunking | Split on Markdown headers, keep the header path for citations | `app/services/chunking.py` |
 | Embeddings | Text -> vector; the Qdrant vector size must match the model | `services/embeddings.py` |
 | Vector search | Similarity search plus a `tenant_id` filter | `services/retrieval.py` |
 | Grounded prompts | Answer only from the context, otherwise "I don't know" | `services/generation.py` |
@@ -112,6 +112,8 @@ GROQ_API_KEY=
 LLM_MODEL=groq/<model-name>          # check Groq's current model list
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 EMBEDDING_DIMENSION=384
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=100
 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/runbookcopilot
 QDRANT_URL=http://localhost:6333
 QDRANT_COLLECTION=runbook_chunks
