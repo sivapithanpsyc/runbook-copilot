@@ -9,6 +9,7 @@ from starlette.responses import Response
 
 from app.config import get_settings
 from app.logging_config import configure_logging, request_id_var
+from app.services.embeddings import get_embedding_service
 
 
 def _safe_url(url: str) -> str:
@@ -25,7 +26,7 @@ def _safe_url(url: str) -> str:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     logger = configure_logging()
     settings = get_settings()
     logger.info(
@@ -38,6 +39,10 @@ async def lifespan(_: FastAPI):
         _safe_url(settings.database_url),
         _safe_url(settings.qdrant_url),
         _safe_url(settings.redis_url),
+    )
+    app.state.embedding_service = get_embedding_service(
+        settings.embedding_model,
+        settings.embedding_dimension,
     )
     yield
     logger.info("app.shutdown")

@@ -14,7 +14,7 @@ python-multipart>=0.0.9,<1.0
 
 # Retrieval, embeddings, and vector database
 qdrant-client>=1.11,<2.0
-fastembed>=0.3,<1.0            # local embeddings (e.g. BAAI/bge-small-en-v1.5)
+fastembed>=0.7.1,<1.0          # local embeddings; 0.7.1 adds the embedding_size API
 
 # LLM access and agent workflow
 litellm>=1.50,<2.0             # talks to Groq; no separate groq package needed
