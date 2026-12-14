@@ -53,7 +53,7 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 |---|---|---|---|
 | 0 | Setup | Services running | Complete |
 | 1 | Skeleton and logging | API runs, logs have request IDs | Complete |
-| 2 | Chunking | Markdown becomes chunks (script) |
+| 2 | Chunking | Markdown becomes chunks (script) | Complete |
 | 3 | Embeddings | Chunks become vectors (script) |
 | 4 | Qdrant store and search | Search works (script) |
 | 5 | Upload API | `POST /documents` indexes a file |

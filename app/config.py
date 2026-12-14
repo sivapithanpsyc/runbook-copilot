@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from dotenv import load_dotenv
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,15 +11,27 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 load_dotenv()
 
 
-class Settings(BaseSettings):
-    """Application settings loaded from the environment and the project .env file."""
-
+class ChunkingSettings(BaseSettings):
+    """Chunking configuration, usable without requiring an LLM credential."""
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
     )
+
+    chunk_size: Annotated[int, Field(gt=0)] = 1000
+    chunk_overlap: Annotated[int, Field(ge=0)] = 100
+
+    @model_validator(mode="after")
+    def validate_chunk_overlap(self):
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
+
+
+class Settings(ChunkingSettings):
+    """Application settings loaded from the environment and the project .env file."""
 
     app_env: str = "development"
     groq_api_key: Annotated[SecretStr, Field(min_length=1)]
@@ -31,6 +43,13 @@ class Settings(BaseSettings):
     qdrant_collection: str = "runbook_chunks"
     redis_url: str = "redis://localhost:6379/0"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
+
+
+@lru_cache(maxsize=1)
+def get_chunking_settings() -> ChunkingSettings:
+    """Load chunking settings without requiring service credentials."""
+
+    return ChunkingSettings()
 
 
 @lru_cache(maxsize=1)

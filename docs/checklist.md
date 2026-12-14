@@ -27,15 +27,15 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Model name comes from `.env`, not hardcoded
 
 ## Step 2: Chunking
-- [ ] Sample runbook added in `samples/`
-- [ ] Markdown is split on headers
-- [ ] Long sections are split by size with overlap
-- [ ] Each chunk has `chunk_index`, `text`, `header_path`, `source_name`
-- [ ] `CHUNK_SIZE` and `CHUNK_OVERLAP` come from config
-- [ ] Empty file returns zero chunks without crashing
-- [ ] Log `chunking.done` shows sections, chunks, avg and max chars
-- [ ] Changing `CHUNK_SIZE` changes the chunk count
-- [ ] Test: header paths kept, sizes respected, empty file handled
+- [x] Sample runbook added in `samples/`
+- [x] Markdown is split on headers
+- [x] Long sections are split by size with overlap
+- [x] Each chunk has `chunk_index`, `text`, `header_path`, `source_name`
+- [x] `CHUNK_SIZE` and `CHUNK_OVERLAP` come from config
+- [x] Empty file returns zero chunks without crashing
+- [x] Log `chunking.done` shows sections, chunks, avg and max chars
+- [x] Changing `CHUNK_SIZE` changes the chunk count
+- [x] Test: header paths kept, sizes respected, empty file handled
 
 ## Step 3: Embeddings
 - [ ] Model loads once at startup, not per request
