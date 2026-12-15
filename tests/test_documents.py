@@ -12,7 +12,6 @@ from app.db.session import initialize_database
 from app.services.chunking import Chunk
 from app.services.retrieval import RetrievalService
 
-
 class FakeEmbeddingService:
     def embed_texts(self, texts):
         return [[0.0, 1.0, 0.0, 0.0] for _ in texts]
@@ -51,6 +50,7 @@ def make_test_client(max_upload_bytes=128):
         chunk_overlap=8,
     )
     app.state.embedding_service = FakeEmbeddingService()
+    app.state.answer_cache = FakeAnswerCache()
     app.state.retrieval_service = FakeRetrievalService()
     return TestClient(app), app
 
@@ -177,3 +177,13 @@ def test_qdrant_delete_is_scoped_to_tenant_and_document():
         ).count == 2
     finally:
         client.close()
+
+class FakeAnswerCache:
+    async def get(self, tenant_id, question):
+        return None
+
+    async def set(self, tenant_id, question, value):
+        pass
+
+    async def invalidate_tenant(self, tenant_id, reason):
+        pass

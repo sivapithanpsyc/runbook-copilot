@@ -166,6 +166,22 @@ async def chat_stream(
     identity: TenantIdentity = Depends(get_current_identity),
 ) -> StreamingResponse:
     request_started = time.perf_counter()
+    req_id = request_id_var.get()
+    cached = await request.app.state.answer_cache.get(identity[0], body.question)
+
+    if cached is not None:
+        async def replay_cached_answer():
+            yield _sse("token", {"text": cached["answer"]})
+            for citation in cached["citations"]:
+                yield _sse("citation", citation)
+            yield _sse("done", {"request_id": req_id})
+
+        return StreamingResponse(
+            replay_cached_answer(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+    
     retrieval_started = time.perf_counter()
     retrieval = request.app.state.retrieval_service
     settings = request.app.state.settings
@@ -185,12 +201,12 @@ async def chat_stream(
             retrieval.min_score,
         )
 
-    req_id = request_id_var.get()
-
     async def event_stream():
         context_token = request_id_var.set(req_id)
         citation_filter = _CitationFilter(hits)
         token_count = 0
+        answer_parts: list[str] = []
+        citations: list[dict[str, str]] = []
         first_token = False
         logger.info("stream.start")
 
@@ -224,6 +240,7 @@ async def chat_stream(
                         )
                     text = citation_filter.feed(raw_text)
                     if text:
+                        answer_parts.append(text)
                         yield _sse("token", {"text": text})
             except (GenerationTimeoutError, GenerationRateLimitError, GenerationProviderError) as exc:
                 pending = citation_filter.finish()
@@ -241,20 +258,25 @@ async def chat_stream(
 
             pending = citation_filter.finish()
             if pending:
+                answer_parts.append(pending)
                 yield _sse("token", {"text": pending})
 
             for chunk_id in citation_filter.cited_ids:
                 hit = citation_filter.hits[chunk_id]
-                yield _sse(
-                    "citation",
-                    {
-                        "document_id": hit.document_id,
-                        "source": hit.source_name,
-                        "chunk_id": chunk_id,
-                        "header_path": hit.header_path,
-                    },
-                )
-
+                citation = {
+                    "document_id": hit.document_id,
+                    "source": hit.source_name,
+                    "chunk_id": chunk_id,
+                    "header_path": hit.header_path,
+                }
+                citations.append(citation)
+                yield _sse("citation", citation)
+                
+            await request.app.state.answer_cache.set(
+                identity[0],
+                body.question,
+                {"answer": "".join(answer_parts), "citations": citations},
+            )
             logger.info(
                 "stream.done tokens=%d total_ms=%.2f citations=%d",
                 token_count,

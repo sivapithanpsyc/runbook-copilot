@@ -45,6 +45,7 @@ def make_client(hits):
         llm_timeout_seconds=5.0,
     )
     app.state.retrieval_service = FakeRetrieval(hits)
+    app.state.answer_cache = FakeAnswerCache()
     return TestClient(app), app
 
 
@@ -95,6 +96,37 @@ def test_stream_sends_tokens_then_only_retrieved_citations_then_done(monkeypatch
     ]
 
 
+def test_stream_replays_cached_answer_without_searching_or_calling_llm(monkeypatch):
+    client, app = make_client([make_hit()])
+    question = "How do I roll back?"
+    citation = {
+        "document_id": "doc-1",
+        "source": "deploy.md",
+        "chunk_id": "deploy.md#3",
+        "header_path": "Deploy > Rollback",
+    }
+    app.state.answer_cache.values[("acme", question)] = {
+        "answer": "Restore the previous release.",
+        "citations": [citation],
+    }
+
+    async def unexpected_stream(*args, **kwargs):
+        pytest.fail("LLM must not be called for a cache hit")
+        yield "unreachable"
+
+    monkeypatch.setattr("app.api.routes.chat.stream_answer", unexpected_stream)
+    response = client.post("/chat/stream", json={"question": question})
+
+    assert response.status_code == 200
+    assert parse_sse(response.text) == [
+        ("token", {"text": "Restore the previous release."}),
+        ("citation", citation),
+        ("done", {"request_id": "-"}),
+    ]
+    assert app.state.retrieval_service.search_calls == []
+    assert app.state.answer_cache.set_calls == []
+
+
 def test_stream_low_relevance_returns_fallback_without_calling_llm(monkeypatch):
     client, _ = make_client([make_hit(score=0.2)])
 
@@ -135,3 +167,22 @@ def test_stream_rejects_questions_over_max_length():
 
     assert response.status_code == 422
     assert app.state.retrieval_service.search_calls == []
+
+class FakeAnswerCache:
+    def __init__(self):
+        self.values = {}
+        self.set_calls = []
+
+    async def get(self, tenant_id, question):
+        return self.values.get((tenant_id, question))
+
+    async def set(self, tenant_id, question, value):
+        self.set_calls.append((tenant_id, question, value))
+        self.values[(tenant_id, question)] = value
+
+    async def invalidate_tenant(self, tenant_id, reason):
+        self.values = {
+            key: value
+            for key, value in self.values.items()
+            if key[0] != tenant_id
+        }

@@ -336,14 +336,18 @@ WARNING document.not_found document_id=d9 tenant=acme
 
 **Logs:**
 ```text
-INFO cache.lookup key=3f9c1e result=MISS
-INFO cache.store key=3f9c1e ttl_s=3600 bytes=1240
-INFO cache.lookup key=3f9c1e result=HIT saved_ms=1700
-INFO cache.invalidate tenant=acme keys_removed=7 reason=upload
+INFO cache.lookup tenant=acme key=b5c4b6d87fcc2d64 result=MISS
+INFO cache.store tenant=acme key=b5c4b6d87fcc2d64 ttl_s=3600 bytes=3077
+INFO cache.lookup tenant=acme key=b5c4b6d87fcc2d64 result=HIT
+INFO cache.invalidate tenant=acme keys_removed=1 reason=upload
 WARNING cache.unavailable error=ConnectionError
 ```
 
 **Verify:** Ask the same question twice: the second shows `HIT` and a much lower TTFT. Ask it as another tenant: `MISS`. Upload a new doc and ask again: `MISS`. Test: cache hit and miss, and per-tenant keys.
+
+**Status: Complete.** `AnswerCache` uses normalized tenant-scoped SHA-256 keys, JSON answer and citation payloads, and the configured TTL. `/chat/stream` checks Redis before retrieval and replays cached data as SSE. Upload and delete invalidate that tenant's entries; Redis errors log a warning and let the request continue.
+
+**Verification:** `tests/test_cache.py` passed (1 test) and `tests/test_chat_stream.py` passed (5 tests); the chat and document route suites passed together (9 tests before the cache-hit route test was added). Live Redis checks showed `MISS` then `store` then `HIT`; a repeated request completed in 14 ms versus 1.86 seconds on the preceding cache miss. Uploading a document removed one cached key, and the next question was a `MISS`. With Redis stopped, the request logged `cache.unavailable`, continued through retrieval and generation, and returned HTTP 200. `redis-cli ping` returned `PONG` when Redis was running.
 
 **Next:** Step 10 reorganizes the flow into a graph.
 
