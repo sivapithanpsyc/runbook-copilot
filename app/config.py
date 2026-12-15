@@ -41,6 +41,8 @@ class Settings(ChunkingSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/runbookcopilot"
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "runbook_chunks"
+    top_k: Annotated[int, Field(gt=0)] = 5
+    min_score: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.5
     redis_url: str = "redis://localhost:6379/0"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
 

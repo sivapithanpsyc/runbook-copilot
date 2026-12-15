@@ -10,6 +10,7 @@ from starlette.responses import Response
 from app.config import get_settings
 from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
+from app.services.retrieval import get_retrieval_service
 
 
 def _safe_url(url: str) -> str:
@@ -31,11 +32,13 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     logger.info(
         "app.startup env=%s llm_model=%s embedding_model=%s dim=%d "
-        "database_url=%s qdrant_url=%s redis_url=%s",
+        "top_k=%d min_score=%.4f database_url=%s qdrant_url=%s redis_url=%s",
         settings.app_env,
         settings.llm_model,
         settings.embedding_model,
         settings.embedding_dimension,
+        settings.top_k,
+        settings.min_score,
         _safe_url(settings.database_url),
         _safe_url(settings.qdrant_url),
         _safe_url(settings.redis_url),
@@ -44,8 +47,15 @@ async def lifespan(app: FastAPI):
         settings.embedding_model,
         settings.embedding_dimension,
     )
-    yield
-    logger.info("app.shutdown")
+    retrieval_service = get_retrieval_service()
+    retrieval_service.ensure_collection()
+    app.state.retrieval_service = retrieval_service
+    try:
+        yield
+    finally:
+        retrieval_service.close()
+        get_retrieval_service.cache_clear()
+        logger.info("app.shutdown")
 
 
 app = FastAPI(title="RunbookCopilot", version="0.1.0", lifespan=lifespan)
