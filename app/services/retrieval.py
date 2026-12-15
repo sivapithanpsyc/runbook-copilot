@@ -313,6 +313,58 @@ class RetrievalService:
             )
         return hits
 
+    def delete_document(self, document_id: str, *, tenant_id: str) -> int:
+        """Delete one document's points for the specified tenant."""
+
+        self._validate_identity(tenant_id, "tenant_id")
+        self._validate_identity(document_id, "document_id")
+        document_filter = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="tenant_id",
+                    match=models.MatchValue(value=tenant_id),
+                ),
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchValue(value=document_id),
+                ),
+            ]
+        )
+
+        started = time.perf_counter()
+        try:
+            points_removed = self._client.count(
+                collection_name=self.collection_name,
+                count_filter=document_filter,
+                exact=True,
+            ).count
+            self._client.delete(
+                collection_name=self.collection_name,
+                points_selector=models.FilterSelector(filter=document_filter),
+                wait=True,
+            )
+        except Exception as exc:
+            took_ms = (time.perf_counter() - started) * 1000
+            logger.error(
+                "qdrant.delete_failed document_id=%s tenant_id=%s "
+                "error_type=%s took_ms=%.2f",
+                document_id,
+                tenant_id,
+                type(exc).__name__,
+                took_ms,
+            )
+            raise
+
+        took_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "qdrant.delete document_id=%s tenant_id=%s points_removed=%d took_ms=%.2f",
+            document_id,
+            tenant_id,
+            points_removed,
+            took_ms,
+        )
+        return points_removed
+
     def close(self) -> None:
         """Close the underlying HTTP/gRPC client resources."""
 

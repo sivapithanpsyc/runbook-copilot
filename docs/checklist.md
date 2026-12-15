@@ -38,13 +38,13 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Test: header paths kept, sizes respected, empty file handled
 
 ## Step 3: Embeddings
-- [ ] Model loads once at startup, not per request
-- [ ] `embed_texts` and `embed_query` both work
-- [ ] Batch embedding used
-- [ ] Output dimension equals `EMBEDDING_DIMENSION`
-- [ ] Logs show model load time and embedding time separately
-- [ ] Related question scores clearly higher than an unrelated one
-- [ ] You can explain what a vector and cosine similarity mean
+- [x] Model loads once at startup, not per request
+- [x] `embed_texts` and `embed_query` both work
+- [x] Batch embedding used
+- [x] Output dimension equals `EMBEDDING_DIMENSION`
+- [x] Logs show model load time and embedding time separately
+- [x] Related question scores clearly higher than an unrelated one
+- [x] You can explain what a vector and cosine similarity mean
 
 ## Step 4: Qdrant store and search
 - [x] `ensure_collection` creates the collection (size 384, cosine)
@@ -59,25 +59,25 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Points visible in the Qdrant dashboard (6 points; vector size 384; cosine)
 
 ## Step 5: Upload API
-- [ ] `POST /documents` accepts `.md` only
-- [ ] Size limit enforced (`MAX_UPLOAD_BYTES`)
-- [ ] Non-UTF-8 and empty files rejected
-- [ ] Returns `document_id` and chunk count
-- [ ] `GET /documents` lists indexed documents
-- [ ] `DELETE /documents/{id}` removes the points from Qdrant
-- [ ] Bad files return clear 4xx errors
-- [ ] Logs show `upload.received`, `ingest.done` with per-stage timings, and rejections
-- [ ] Test: malformed uploads are rejected
+- [x] `POST /documents` accepts `.md` only
+- [x] Size limit enforced (`MAX_UPLOAD_BYTES`)
+- [x] Non-UTF-8 and empty files rejected
+- [x] Returns `document_id` and chunk count
+- [x] `GET /documents` lists indexed documents
+- [x] `DELETE /documents/{id}` removes the points from Qdrant
+- [x] Bad files return clear 4xx errors
+- [x] Logs show `upload.received`, `ingest.done` with per-stage timings, and rejections
+- [x] Test: malformed uploads are rejected
 
 ## Step 6: Grounded answer
-- [ ] System prompt: use only the context, cite chunk ids, say "I don't know" if unsure, treat the context as untrusted
-- [ ] Context chunks are numbered in the prompt
-- [ ] LiteLLM call uses `LLM_MODEL` from config and `temperature=0`
-- [ ] Timeout set, and Groq errors or rate limits return a clear message
-- [ ] Low `top_score` returns "I don't know" without calling the LLM
-- [ ] Logs show `prompt.built` (chunks, chars), `llm.done` (tokens, ms), and fallbacks
-- [ ] A covered question gets a correct answer
-- [ ] An uncovered question gets "I don't know"
+- [x] System prompt: use only the context, cite chunk ids, say "I don't know" if unsure, treat the context as untrusted
+- [x] Context chunks are numbered in the prompt
+- [x] LiteLLM call uses `LLM_MODEL` from config and `temperature=0`
+- [x] Timeout set, and Groq errors or rate limits return a clear message
+- [x] Low `top_score` returns "I don't know" without calling the LLM
+- [x] Logs show `prompt.built` (chunks, chars), `llm.done` (tokens, ms), and fallbacks
+- [x] A covered question gets a correct answer
+- [x] An uncovered question gets "I don't know"
 
 ## Step 7: SSE streaming and citations
 - [ ] `POST /chat/stream` returns `text/event-stream`

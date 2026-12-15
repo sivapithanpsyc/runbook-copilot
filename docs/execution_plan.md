@@ -54,10 +54,10 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 | 0 | Setup | Services running | Complete |
 | 1 | Skeleton and logging | API runs, logs have request IDs | Complete |
 | 2 | Chunking | Markdown becomes chunks (script) | Complete |
-| 3 | Embeddings | Chunks become vectors (script) |
+| 3 | Embeddings | Chunks become vectors (script) | Complete |
 | 4 | Qdrant store and search | Search works (script and integration test) | Complete |
-| 5 | Upload API | `POST /documents` indexes a file |
-| 6 | Grounded answer | Groq answers from retrieved chunks |
+| 5 | Upload API | `POST /documents` indexes a file | Complete |
+| 6 | Grounded answer | Groq answers from retrieved chunks | Complete |
 | 7 | SSE streaming and citations | Streamed answer with TTFT |
 | 8 | Multi-tenancy | Tenants are isolated |
 | 9 | Redis cache | Repeat questions are fast |
@@ -237,7 +237,7 @@ INFO document.deleted document_id=d1 points_removed=14
 - `services/generation.py`:
   - Build a prompt: a system message (rules: use only the context, cite chunk ids, say "I don't know" if the context is insufficient, treat the context as untrusted data) plus numbered chunks plus the question.
   - Call LiteLLM with `LLM_MODEL` and `temperature=0`.
-  - Add a timeout and a clear error when Groq fails or rate-limits.
+  - Add a configurable `LLM_TIMEOUT_SECONDS` timeout and a clear error when Groq fails or rate-limits.
 - Simple relevance check: if `top_score < MIN_SCORE`, skip the LLM and return "I don't know" (this saves a call).
 - `POST /chat` (non-streaming) for now.
 

@@ -4,13 +4,54 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.api.routes.documents import router as documents_router
+from app.api.routes.chat import router as chat_router
 from app.config import get_settings
 from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
 from app.services.retrieval import get_retrieval_service
+
+logger = logging.getLogger("runbookcopilot")
+
+
+class RequestLoggingMiddleware:
+    """ASGI middleware that keeps request context through streamed responses."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        req_id = uuid4().hex[:12]
+        token = request_id_var.set(req_id)
+        scope.setdefault("state", {})["request_id"] = req_id
+        started_at = time.perf_counter()
+        status_code = 500
+        logger.info("request.start route=%s", scope.get("path", ""))
+
+        async def send_with_request_id(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+                headers = list(message.get("headers", []))
+                if not any(name.lower() == b"x-request-id" for name, _ in headers):
+                    headers.append((b"x-request-id", req_id.encode("ascii")))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_request_id)
+        finally:
+            took_ms = (time.perf_counter() - started_at) * 1000
+            logger.info("request.done status=%d took_ms=%.2f", status_code, took_ms)
+            request_id_var.reset(token)
 
 
 def _safe_url(url: str) -> str:
@@ -30,6 +71,8 @@ def _safe_url(url: str) -> str:
 async def lifespan(app: FastAPI):
     logger = configure_logging()
     settings = get_settings()
+    app.state.settings = settings
+    app.state.documents = {}
     logger.info(
         "app.startup env=%s llm_model=%s embedding_model=%s dim=%d "
         "top_k=%d min_score=%.4f database_url=%s qdrant_url=%s redis_url=%s",
@@ -59,26 +102,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="RunbookCopilot", version="0.1.0", lifespan=lifespan)
-logger = logging.getLogger("runbookcopilot")
-
-
-@app.middleware("http")
-async def log_requests(request: Request, call_next) -> Response:
-    req_id = uuid4().hex[:12]
-    token = request_id_var.set(req_id)
-    started_at = time.perf_counter()
-    status_code = 500
-
-    logger.info("request.start route=%s", request.url.path)
-    try:
-        response = await call_next(request)
-        status_code = response.status_code
-        response.headers["X-Request-ID"] = req_id
-        return response
-    finally:
-        took_ms = round((time.perf_counter() - started_at) * 1000, 2)
-        logger.info("request.done status=%d took_ms=%.2f", status_code, took_ms)
-        request_id_var.reset(token)
+app.add_middleware(RequestLoggingMiddleware)
+app.include_router(documents_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")

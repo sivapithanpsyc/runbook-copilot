@@ -117,6 +117,9 @@ CHUNK_OVERLAP=100
 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/runbookcopilot
 QDRANT_URL=http://localhost:6333
 QDRANT_COLLECTION=runbook_chunks
+TOP_K=5
+MIN_SCORE=0.5
+LLM_TIMEOUT_SECONDS=30
 REDIS_URL=redis://localhost:6379/0
 MAX_UPLOAD_BYTES=1048576
 LANGFUSE_PUBLIC_KEY=
@@ -130,6 +133,7 @@ LANGFUSE_SECRET_KEY=
 | POST | `/documents` | Upload a Markdown file |
 | GET | `/documents` | List the tenant's documents |
 | DELETE | `/documents/{id}` | Delete a document and its vectors |
+| POST | `/chat` | Ask a question and receive a grounded answer |
 | POST | `/chat/stream` | Ask a question and receive SSE events |
 | GET | `/health` | Liveness check |
 
@@ -139,7 +143,7 @@ Auth: send an `X-API-Key` header. A Postgres table maps each key to `(tenant_id,
 
 ### Phase 1: RAG basics (learn: chunking, embeddings, search, streaming, caching)
 - [ ] FastAPI app and config
-- [ ] Upload, chunk (by header), embed, store in Qdrant with `tenant_id`
+- [x] Upload, chunk (by header), embed, store in Qdrant with `tenant_id`
 - [ ] Tenant-filtered search
 - [ ] Groq via LiteLLM, streamed over SSE with citations
 - [ ] Redis cache, with TTFT and cache-hit timing logged

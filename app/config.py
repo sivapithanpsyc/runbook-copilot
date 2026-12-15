@@ -43,6 +43,7 @@ class Settings(ChunkingSettings):
     qdrant_collection: str = "runbook_chunks"
     top_k: Annotated[int, Field(gt=0)] = 5
     min_score: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.5
+    llm_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
     redis_url: str = "redis://localhost:6379/0"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
 
