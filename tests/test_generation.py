@@ -9,6 +9,7 @@ from app.services.generation import (
     GenerationTimeoutError,
     build_messages,
     generate_answer,
+    stream_answer,
 )
 from app.services.retrieval import SearchHit
 
@@ -102,3 +103,85 @@ async def test_generate_answer_classifies_rate_limit_and_provider_errors(monkeyp
     monkeypatch.setattr("app.services.generation.acompletion", provider_failed)
     with pytest.raises(GenerationProviderError, match="provider request failed"):
         await generate_answer("Question", [make_hit()], model="m", timeout_seconds=1)
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_skips_empty_choice_chunks_and_streams_text(monkeypatch):
+    chunks = [
+        SimpleNamespace(choices=[]),
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None))]),
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello "))]),
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="world"))]),
+    ]
+
+    class FakeStream:
+        def __aiter__(self):
+            async def iterate():
+                for item in chunks:
+                    yield item
+            return iterate()
+
+    calls = {}
+
+    async def fake_acompletion(**kwargs):
+        calls.update(kwargs)
+        return FakeStream()
+
+    monkeypatch.setattr("app.services.generation.acompletion", fake_acompletion)
+    output = [
+        token
+        async for token in stream_answer(
+            "Question",
+            [make_hit()],
+            model="groq/test-model",
+            timeout_seconds=2,
+        )
+    ]
+
+    assert output == ["Hello ", "world"]
+    assert calls["stream"] is True
+    assert calls["temperature"] == 0
+    assert calls["timeout"] == 2
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_maps_midstream_failures_and_timeout(monkeypatch):
+    class BrokenStream:
+        def __aiter__(self):
+            async def iterate():
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=SimpleNamespace(content="partial"))]
+                )
+                raise RuntimeError("provider details stay private")
+            return iterate()
+
+    async def broken_acompletion(**kwargs):
+        return BrokenStream()
+
+    monkeypatch.setattr("app.services.generation.acompletion", broken_acompletion)
+    output = []
+    with pytest.raises(GenerationProviderError):
+        async for token in stream_answer(
+            "Question", [make_hit()], model="m", timeout_seconds=1
+        ):
+            output.append(token)
+    assert output == ["partial"]
+
+    class SlowStream:
+        def __aiter__(self):
+            async def iterate():
+                await asyncio.sleep(0.05)
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=SimpleNamespace(content="late"))]
+                )
+            return iterate()
+
+    async def slow_acompletion(**kwargs):
+        return SlowStream()
+
+    monkeypatch.setattr("app.services.generation.acompletion", slow_acompletion)
+    with pytest.raises(GenerationTimeoutError):
+        async for _ in stream_answer(
+            "Question", [make_hit()], model="m", timeout_seconds=0.001
+        ):
+            pass

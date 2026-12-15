@@ -80,17 +80,17 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] An uncovered question gets "I don't know"
 
 ## Step 7: SSE streaming and citations
-- [ ] `POST /chat/stream` returns `text/event-stream`
-- [ ] Events named `token`, `citation`, `done`, `error`
-- [ ] Citations come only from retrieved chunks
-- [ ] Invalid citation ids are dropped and logged as warnings
-- [ ] Stream tolerates empty `choices` chunks
-- [ ] Mid-stream failure sends an `error` event
-- [ ] Client disconnect handled and logged
-- [ ] Query has a max length
-- [ ] TTFT and total time logged (`llm.first_token`, `stream.done`)
-- [ ] `curl -N` shows tokens arriving one by one
-- [ ] Test: event order is token... then citation... then done, and every citation exists
+- [x] `POST /chat/stream` returns `text/event-stream`
+- [x] Events named `token`, `citation`, `done`, `error`
+- [x] Citations come only from retrieved chunks
+- [x] Invalid citation ids are dropped and logged as warnings
+- [x] Stream tolerates empty `choices` chunks
+- [x] Mid-stream failure sends an `error` event
+- [x] Client disconnect handled and logged
+- [x] Query has a max length
+- [x] TTFT and total time logged (`llm.first_token`, `stream.done`)
+- [x] `curl -N` live request streams the answer and returns citations
+- [x] Test: event order is token... then citation... then done, and every citation exists
 
 ## Step 8: Multi-tenancy
 - [ ] Tables `tenants` and `api_keys` created with `create_all()`

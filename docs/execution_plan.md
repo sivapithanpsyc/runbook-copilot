@@ -58,7 +58,7 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 | 4 | Qdrant store and search | Search works (script and integration test) | Complete |
 | 5 | Upload API | `POST /documents` indexes a file | Complete |
 | 6 | Grounded answer | Groq answers from retrieved chunks | Complete |
-| 7 | SSE streaming and citations | Streamed answer with TTFT |
+| 7 | SSE streaming and citations | Streamed answer with TTFT | Complete |
 | 8 | Multi-tenancy | Tenants are isolated |
 | 9 | Redis cache | Repeat questions are fast |
 | 10 | LangGraph | Guardrail, retrieve, respond, with fallback |
@@ -278,13 +278,15 @@ WARNING answer.fallback reason=low_relevance top_score=0.31 min_score=0.45
 **Logs:**
 ```text
 INFO stream.start req_id=a1b2
-INFO llm.first_token ttft_ms=312 retrieval_ms=18 embed_query_ms=9
+INFO llm.first_token ttft_ms=312 retrieval_ms=18
 INFO stream.done tokens=187 total_ms=1840 citations=3
 WARNING citation.invalid chunk_id=deploy.md#99 reason=not_retrieved
 INFO stream.client_disconnected req_id=a1b2
 ```
 
-**Verify:** `curl -N` shows tokens arriving one by one. Citations match the retrieved chunks. Test: event order is token… → citation… → done, and every citation exists.
+**Verify:** `curl -N` shows tokens arriving as they are generated. Automated tests cover SSE content type, event ordering, retrieved citation validation, invalid citation removal and warnings, fallback, input length, empty provider chunks, and mid-stream errors. A live request returned `text/event-stream`; logs showed `llm.first_token`, `stream.done`, and the matching `request.done` request ID. Disconnect cancellation is logged and re-raised so the server can close the response cleanly.
+
+**Status: Complete.**
 
 **Next:** Step 8 adds the tenant boundary.
 

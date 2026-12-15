@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
+from app.logging_config import request_id_var
 from app.services.generation import (
     FALLBACK_ANSWER,
     GenerationProviderError,
@@ -19,7 +20,7 @@ from app.services.generation import (
     generate_answer,
     stream_answer,
 )
-from app.logging_config import request_id_var
+from app.services.retrieval import SearchHit
 
 
 router = APIRouter()
@@ -35,7 +36,7 @@ def _sse(event: str, payload: dict[str, str]) -> str:
 class _CitationFilter:
     """Keep only inline chunk references that belong to the retrieved hits."""
 
-    def __init__(self, hits):
+    def __init__(self, hits: list[SearchHit]):
         self.hits = {
             f"{hit.source_name}#{hit.chunk_index}": hit
             for hit in hits
@@ -89,7 +90,7 @@ class _CitationFilter:
 
 
 class ChatRequest(BaseModel):
-    question: str = Field(min_length=1)
+    question: str = Field(min_length=1, max_length=4000)
 
     @field_validator("question")
     @classmethod
