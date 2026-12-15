@@ -45,6 +45,7 @@ class Settings(ChunkingSettings):
     min_score: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.5
     llm_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
     redis_url: str = "redis://localhost:6379/0"
+    cache_ttl_seconds: Annotated[int, Field(gt=0)] = 3600
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
     acme_admin_api_key: SecretStr = SecretStr("dev-only-acme-admin-key-change-me")
     acme_member_api_key: SecretStr = SecretStr("dev-only-acme-member-key-change-me")

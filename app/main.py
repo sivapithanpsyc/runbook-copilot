@@ -3,6 +3,9 @@ import time
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
 
 from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -14,6 +17,7 @@ from app.db.session import initialize_database, make_engine
 from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
 from app.services.retrieval import get_retrieval_service
+from app.services.cache import AnswerCache
 
 logger = logging.getLogger("runbookcopilot")
 
@@ -103,12 +107,22 @@ async def lifespan(app: FastAPI):
     retrieval_service = get_retrieval_service()
     retrieval_service.ensure_collection()
     app.state.retrieval_service = retrieval_service
+    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    app.state.answer_cache = AnswerCache(
+        app.state.redis,
+        settings.cache_ttl_seconds,
+    )
+    try:
+        await app.state.redis.ping()
+    except RedisError as exc:
+        logger.warning("cache.unavailable error=%s", type(exc).__name__)
     try:
         yield
     finally:
         retrieval_service.close()
         get_retrieval_service.cache_clear()
         database_engine.dispose()
+        await app.state.redis.aclose()
         logger.info("app.shutdown")
 
 

@@ -104,18 +104,18 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Test: tenant A cannot search, read or delete tenant B's chunks
 
 ## Step 9: Redis cache
-- [ ] Key = hash of `tenant_id` + normalized question, under `cache:{tenant_id}:` prefix
-- [ ] Question normalized (lowercase, trimmed, collapsed spaces)
-- [ ] TTL from `CACHE_TTL_SECONDS`
-- [ ] Cache checked before retrieval
-- [ ] Cached answer replayed as an SSE stream
-- [ ] Upload and delete clear that tenant's cache entries
-- [ ] Redis down: warning logged, request still works
-- [ ] Logs show `cache.lookup` (HIT or MISS), `cache.store`, `cache.invalidate`
-- [ ] Same question twice: second is HIT with much lower TTFT
-- [ ] Same question as another tenant is MISS
-- [ ] Upload then ask again is MISS
-- [ ] Test: hit, miss, per-tenant keys
+- [x] Key = hash of `tenant_id` + normalized question, under `cache:{tenant_id}:` prefix
+- [x] Question normalized (lowercase, trimmed, collapsed spaces)
+- [x] TTL from `CACHE_TTL_SECONDS`
+- [x] Cache checked before retrieval
+- [x] Cached answer replayed as an SSE stream
+- [x] Upload and delete clear that tenant's cache entries
+- [x] Redis down: warning logged, request still works
+- [x] Logs show `cache.lookup` (HIT or MISS), `cache.store`, `cache.invalidate`
+- [x] Same question twice: second is HIT with much lower TTFT
+- [x] Same question as another tenant is MISS
+- [x] Upload then ask again is MISS
+- [x] Test: hit, miss, per-tenant keys
 
 ## Step 10: LangGraph workflow
 - [ ] State defined (`question`, `tenant_id`, `chunks`, `top_score`, `decision`, `answer`, `citations`)

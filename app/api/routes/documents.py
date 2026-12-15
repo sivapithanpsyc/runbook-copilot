@@ -168,6 +168,9 @@ async def upload_document(
         upsert_ms,
         total_ms,
     )
+    await request.app.state.answer_cache.invalidate_tenant(
+        identity[0], reason="upload"
+    )
     return DocumentUploadResponse(document_id=document_id, chunks=len(chunks))
 
 
@@ -230,6 +233,9 @@ async def delete_document(
         document_id,
         identity[0],
         points_removed,
+    )
+    await request.app.state.answer_cache.invalidate_tenant(
+        identity[0], reason="delete"
     )
     return DocumentDeleteResponse(
         document_id=document_id,
