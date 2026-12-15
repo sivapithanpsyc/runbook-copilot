@@ -137,14 +137,25 @@ LANGFUSE_SECRET_KEY=
 | POST | `/chat/stream` | Ask a question and receive SSE events |
 | GET | `/health` | Liveness check |
 
-Auth: send an `X-API-Key` header. A Postgres table maps each key to `(tenant_id, role)`. Roles are `admin` (upload and delete) and `member` (ask only).
+Auth: send an `X-API-Key` header. PostgreSQL stores only SHA-256 key hashes and maps each key to `(tenant_id, role)`. Roles are `admin` (upload, list and delete documents) and `member` (ask questions only). Qdrant search and deletion always apply the authenticated tenant filter, and document ownership is stored in PostgreSQL.
+
+For local development, `.env.example` provides four `dev-only-*` keys for `acme` and `globex`; change these values in `.env` before sharing the service. Production startup rejects those development defaults. Set `ACME_ADMIN_API_KEY`, `ACME_MEMBER_API_KEY`, `GLOBEX_ADMIN_API_KEY`, and `GLOBEX_MEMBER_API_KEY` to distinct values of at least 16 characters. The app creates the `tenants`, `api_keys`, and `documents` tables and seeds the two tenants and configured keys at startup. Changing a configured key rotates it and revokes the prior key for that tenant and role.
+
+Example local request:
+
+```bash
+curl -H 'X-API-Key: dev-only-acme-member-key-change-me' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"What are the rollback steps?"}' \
+  http://127.0.0.1:8000/chat
+```
 
 ## Roadmap
 
 ### Phase 1: RAG basics (learn: chunking, embeddings, search, streaming, caching)
 - [ ] FastAPI app and config
 - [x] Upload, chunk (by header), embed, store in Qdrant with `tenant_id`
-- [ ] Tenant-filtered search
+- [x] Tenant-filtered search
 - [ ] Groq via LiteLLM, streamed over SSE with citations
 - [ ] Redis cache, with TTFT and cache-hit timing logged
 

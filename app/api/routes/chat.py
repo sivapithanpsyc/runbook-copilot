@@ -6,11 +6,12 @@ import logging
 import re
 import time
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
+from app.api.dependencies import TenantIdentity, get_current_identity
 from app.logging_config import request_id_var
 from app.services.generation import (
     FALLBACK_ANSWER,
@@ -25,7 +26,6 @@ from app.services.retrieval import SearchHit
 
 router = APIRouter()
 logger = logging.getLogger("runbookcopilot")
-_DEMO_TENANT_ID = "demo"
 _CHUNK_CITATION_RE = re.compile(r"[^\[\]\r\n]+#\d+")
 
 
@@ -105,13 +105,17 @@ class ChatResponse(BaseModel):
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: Request, body: ChatRequest) -> ChatResponse:
+async def chat(
+    request: Request,
+    body: ChatRequest,
+    identity: TenantIdentity = Depends(get_current_identity),
+) -> ChatResponse:
     retrieval = request.app.state.retrieval_service
     settings = request.app.state.settings
     hits = await run_in_threadpool(
         retrieval.search,
         body.question,
-        tenant_id=_DEMO_TENANT_ID,
+        tenant_id=identity[0],
     )
 
     top_score = hits[0].score if hits else None
@@ -156,7 +160,11 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
 
 
 @router.post("/chat/stream")
-async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
+async def chat_stream(
+    request: Request,
+    body: ChatRequest,
+    identity: TenantIdentity = Depends(get_current_identity),
+) -> StreamingResponse:
     request_started = time.perf_counter()
     retrieval_started = time.perf_counter()
     retrieval = request.app.state.retrieval_service
@@ -164,7 +172,7 @@ async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
     hits = await run_in_threadpool(
         retrieval.search,
         body.question,
-        tenant_id=_DEMO_TENANT_ID,
+        tenant_id=identity[0],
     )
     retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
     top_score = hits[0].score if hits else None

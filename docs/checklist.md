@@ -93,15 +93,15 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Test: event order is token... then citation... then done, and every citation exists
 
 ## Step 8: Multi-tenancy
-- [ ] Tables `tenants` and `api_keys` created with `create_all()`
-- [ ] API keys stored hashed
-- [ ] Two tenants seeded (`acme`, `globex`), each with admin and member keys
-- [ ] `X-API-Key` dependency returns `(tenant_id, role)`, or 401
-- [ ] Hardcoded `demo` tenant removed
-- [ ] Upload, list, delete and search all use the server-derived tenant
-- [ ] Another tenant's document id returns 404
-- [ ] Logs show `auth.ok`, `auth.failed`, and the tenant filter on retrieval
-- [ ] Test: tenant A cannot search, read or delete tenant B's chunks
+- [x] Tables `tenants` and `api_keys` created with `create_all()` (document ownership is persisted in `documents`)
+- [x] API keys stored hashed
+- [x] Two tenants seeded (`acme`, `globex`), each with admin and member keys
+- [x] `X-API-Key` dependency returns `(tenant_id, role)`, or 401
+- [x] Hardcoded `demo` tenant removed from application routes
+- [x] Upload, list, delete and search all use the server-derived tenant
+- [x] Another tenant's document id returns 404
+- [x] Logs show `auth.ok`, `auth.failed`, and the tenant filter on retrieval
+- [x] Test: tenant A cannot search, read or delete tenant B's chunks
 
 ## Step 9: Redis cache
 - [ ] Key = hash of `tenant_id` + normalized question, under `cache:{tenant_id}:` prefix

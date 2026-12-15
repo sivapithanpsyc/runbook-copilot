@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api.routes.documents import router as documents_router
 from app.api.routes.chat import router as chat_router
 from app.config import get_settings
+from app.db.session import initialize_database, make_engine
 from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
 from app.services.retrieval import get_retrieval_service
@@ -71,7 +72,17 @@ async def lifespan(app: FastAPI):
     logger = configure_logging()
     settings = get_settings()
     app.state.settings = settings
-    app.state.documents = {}
+    database_engine = make_engine(settings.database_url)
+    app.state.db_engine = database_engine
+    app.state.session_factory = initialize_database(
+        database_engine,
+        [
+            (settings.acme_admin_api_key.get_secret_value(), "acme", "admin"),
+            (settings.acme_member_api_key.get_secret_value(), "acme", "member"),
+            (settings.globex_admin_api_key.get_secret_value(), "globex", "admin"),
+            (settings.globex_member_api_key.get_secret_value(), "globex", "member"),
+        ],
+    )
     logger.info(
         "app.startup env=%s llm_model=%s embedding_model=%s dim=%d "
         "top_k=%d min_score=%.4f database_url=%s qdrant_url=%s redis_url=%s",
@@ -97,6 +108,7 @@ async def lifespan(app: FastAPI):
     finally:
         retrieval_service.close()
         get_retrieval_service.cache_clear()
+        database_engine.dispose()
         logger.info("app.shutdown")
 
 

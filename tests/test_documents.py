@@ -3,8 +3,12 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from qdrant_client import QdrantClient, models
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 
+from app.api.dependencies import require_admin
 from app.api.routes.documents import router as documents_router
+from app.db.session import initialize_database
 from app.services.chunking import Chunk
 from app.services.retrieval import RetrievalService
 
@@ -31,12 +35,21 @@ class FakeRetrievalService:
 def make_test_client(max_upload_bytes=128):
     app = FastAPI()
     app.include_router(documents_router)
+    app.dependency_overrides[require_admin] = lambda: ("acme", "admin")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    app.state.session_factory = initialize_database(
+        engine,
+        [("test-acme-admin-key", "acme", "admin")],
+    )
     app.state.settings = SimpleNamespace(
         max_upload_bytes=max_upload_bytes,
         chunk_size=64,
         chunk_overlap=8,
     )
-    app.state.documents = {}
     app.state.embedding_service = FakeEmbeddingService()
     app.state.retrieval_service = FakeRetrievalService()
     return TestClient(app), app
@@ -57,7 +70,7 @@ def test_upload_lists_and_deletes_document():
     stored_chunks, stored_vectors, tenant_id, stored_id = app.state.retrieval_service.upserts[0]
     assert stored_chunks[0].header_path == "Deploy"
     assert len(stored_vectors) == 1
-    assert (tenant_id, stored_id) == ("demo", document_id)
+    assert (tenant_id, stored_id) == ("acme", document_id)
 
     list_response = client.get("/documents")
     assert list_response.status_code == 200
@@ -68,7 +81,7 @@ def test_upload_lists_and_deletes_document():
     delete_response = client.delete(f"/documents/{document_id}")
     assert delete_response.status_code == 200
     assert delete_response.json() == {"document_id": document_id, "points_removed": 2}
-    assert app.state.retrieval_service.deletes == [(document_id, "demo")]
+    assert app.state.retrieval_service.deletes == [(document_id, "acme")]
     assert client.get("/documents").json() == []
     assert client.delete(f"/documents/{document_id}").status_code == 404
 

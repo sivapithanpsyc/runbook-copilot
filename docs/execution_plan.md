@@ -59,7 +59,7 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 | 5 | Upload API | `POST /documents` indexes a file | Complete |
 | 6 | Grounded answer | Groq answers from retrieved chunks | Complete |
 | 7 | SSE streaming and citations | Streamed answer with TTFT | Complete |
-| 8 | Multi-tenancy | Tenants are isolated |
+| 8 | Multi-tenancy | Tenants are isolated | Complete |
 | 9 | Redis cache | Repeat questions are fast |
 | 10 | LangGraph | Guardrail, retrieve, respond, with fallback |
 | 11 | Postgres usage and SQL analytics | Usage reports with window functions |
@@ -314,6 +314,8 @@ WARNING document.not_found document_id=d9 tenant=acme
 ```
 
 **Verify:** Upload a doc as `acme`. Ask about it as `globex` and get "I don't know". Try to delete acme's document with globex's key and get 404. Test (required): tenant A cannot search, read or delete tenant B's chunks.
+
+**Status: Complete.** Startup creates the `tenants`, `api_keys`, and `documents` tables and seeds `acme` and `globex` with separate admin/member keys stored as SHA-256 hashes. API dependencies authenticate `X-API-Key`, return the tenant and role, require admin for document operations, and reject missing/unknown keys. Upload, list, delete, `/chat`, and `/chat/stream` use the server-derived tenant; cross-tenant document access returns 404 and Qdrant operations carry a tenant filter. Tests cover hashed key storage, role enforcement, tenant-filtered search/list/delete, and the other tenant's data returning "I don't know". Database table creation and seeding were verified against the configured database.
 
 **Next:** Step 9 caches per tenant.
 

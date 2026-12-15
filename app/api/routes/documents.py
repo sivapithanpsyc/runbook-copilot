@@ -6,16 +6,18 @@ import time
 from pathlib import PurePosixPath
 from uuid import uuid4
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import delete, select
 from starlette.concurrency import run_in_threadpool
 
+from app.api.dependencies import TenantIdentity, require_admin
+from app.db.models import DocumentRecord
 from app.services.chunking import chunk_markdown
 
 
 router = APIRouter()
 logger = logging.getLogger("runbookcopilot")
-_DEMO_TENANT_ID = "demo"
 
 
 class DocumentSummary(BaseModel):
@@ -52,6 +54,7 @@ def _reject_upload(reason: str, filename: str, status_code: int, detail: str) ->
 async def upload_document(
     request: Request,
     file: UploadFile = File(...),
+    identity: TenantIdentity = Depends(require_admin),
 ) -> DocumentUploadResponse:
     filename = _safe_filename(file.filename)
     if not filename:
@@ -122,7 +125,7 @@ async def upload_document(
         request.app.state.retrieval_service.upsert_chunks,
         chunks,
         vectors,
-        tenant_id=_DEMO_TENANT_ID,
+        tenant_id=identity[0],
         document_id=document_id,
     )
     upsert_ms = (time.perf_counter() - upsert_started) * 1000
@@ -135,12 +138,24 @@ async def upload_document(
         )
         raise HTTPException(status_code=500, detail="The document was not fully indexed")
 
-    summary = DocumentSummary(
-        document_id=document_id,
-        filename=filename,
-        chunks=len(chunks),
-    )
-    request.app.state.documents[document_id] = summary
+    try:
+        with request.app.state.session_factory.begin() as session:
+            session.add(
+                DocumentRecord(
+                    document_id=document_id,
+                    tenant_id=identity[0],
+                    filename=filename,
+                    chunks=len(chunks),
+                )
+            )
+    except Exception as exc:
+        await run_in_threadpool(
+            request.app.state.retrieval_service.delete_document,
+            document_id,
+            tenant_id=identity[0],
+        )
+        logger.exception("ingest.metadata_failed document_id=%s", document_id)
+        raise HTTPException(status_code=500, detail="The document could not be recorded") from exc
 
     total_ms = (time.perf_counter() - started_at) * 1000
     logger.info(
@@ -157,30 +172,63 @@ async def upload_document(
 
 
 @router.get("/documents", response_model=list[DocumentSummary])
-async def list_documents(request: Request) -> list[DocumentSummary]:
-    return sorted(
-        request.app.state.documents.values(),
-        key=lambda document: (document.filename.casefold(), document.document_id),
-    )
+async def list_documents(
+    request: Request,
+    identity: TenantIdentity = Depends(require_admin),
+) -> list[DocumentSummary]:
+    with request.app.state.session_factory() as session:
+        records = session.scalars(
+            select(DocumentRecord).where(DocumentRecord.tenant_id == identity[0])
+        ).all()
+    return [
+        DocumentSummary(
+            document_id=record.document_id,
+            filename=record.filename,
+            chunks=record.chunks,
+        )
+        for record in sorted(
+            records,
+            key=lambda document: (document.filename.casefold(), document.document_id),
+        )
+    ]
 
 
 @router.delete(
     "/documents/{document_id}",
     response_model=DocumentDeleteResponse,
 )
-async def delete_document(request: Request, document_id: str) -> DocumentDeleteResponse:
-    if document_id not in request.app.state.documents:
-        raise HTTPException(status_code=404, detail="Document not found")
+async def delete_document(
+    request: Request,
+    document_id: str,
+    identity: TenantIdentity = Depends(require_admin),
+) -> DocumentDeleteResponse:
+    with request.app.state.session_factory() as session:
+        record = session.scalar(
+            select(DocumentRecord).where(
+                DocumentRecord.document_id == document_id,
+                DocumentRecord.tenant_id == identity[0],
+            )
+        )
+        if record is None:
+            logger.warning("document.not_found document_id=%s tenant=%s", document_id, identity[0])
+            raise HTTPException(status_code=404, detail="Document not found")
 
     points_removed = await run_in_threadpool(
         request.app.state.retrieval_service.delete_document,
         document_id,
-        tenant_id=_DEMO_TENANT_ID,
+        tenant_id=identity[0],
     )
-    del request.app.state.documents[document_id]
+    with request.app.state.session_factory.begin() as session:
+        session.execute(
+            delete(DocumentRecord).where(
+                DocumentRecord.document_id == document_id,
+                DocumentRecord.tenant_id == identity[0],
+            )
+        )
     logger.info(
-        "document.deleted document_id=%s points_removed=%d",
+        "document.deleted document_id=%s tenant=%s points_removed=%d",
         document_id,
+        identity[0],
         points_removed,
     )
     return DocumentDeleteResponse(

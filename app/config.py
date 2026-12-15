@@ -46,6 +46,28 @@ class Settings(ChunkingSettings):
     llm_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
     redis_url: str = "redis://localhost:6379/0"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
+    acme_admin_api_key: SecretStr = SecretStr("dev-only-acme-admin-key-change-me")
+    acme_member_api_key: SecretStr = SecretStr("dev-only-acme-member-key-change-me")
+    globex_admin_api_key: SecretStr = SecretStr("dev-only-globex-admin-key-change-me")
+    globex_member_api_key: SecretStr = SecretStr("dev-only-globex-member-key-change-me")
+
+    @model_validator(mode="after")
+    def validate_api_keys(self):
+        values = [
+            self.acme_admin_api_key.get_secret_value(),
+            self.acme_member_api_key.get_secret_value(),
+            self.globex_admin_api_key.get_secret_value(),
+            self.globex_member_api_key.get_secret_value(),
+        ]
+        if any(len(value) < 16 for value in values):
+            raise ValueError("Each tenant API key must be at least 16 characters")
+        if len(set(values)) != len(values):
+            raise ValueError("Tenant API keys must all be different")
+        if self.app_env.casefold() in {"production", "prod"} and any(
+            value.startswith("dev-only-") for value in values
+        ):
+            raise ValueError("Production requires custom tenant API keys")
+        return self
 
 
 @lru_cache(maxsize=1)

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes.chat import router as chat_router
+from app.api.dependencies import get_current_identity
 from app.services.generation import GenerationProviderError
 from app.services.retrieval import SearchHit
 
@@ -38,6 +39,7 @@ class FakeRetrieval:
 def make_client(hits):
     app = FastAPI()
     app.include_router(chat_router)
+    app.dependency_overrides[get_current_identity] = lambda: ("acme", "member")
     app.state.settings = SimpleNamespace(
         llm_model="groq/test-model",
         llm_timeout_seconds=5.0,
@@ -89,7 +91,7 @@ def test_stream_sends_tokens_then_only_retrieved_citations_then_done(monkeypatch
     }
     assert "citation.invalid" in caplog.text
     assert app.state.retrieval_service.search_calls == [
-        ("How do I roll back?", "demo")
+        ("How do I roll back?", "acme")
     ]
 
 
