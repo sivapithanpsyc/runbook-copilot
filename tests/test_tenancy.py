@@ -65,6 +65,11 @@ class TenantAwareRetrieval:
         return len(owned[1])
 
 
+class FakeAnswerCache:
+    async def invalidate_tenant(self, tenant_id, reason):
+        return None
+
+
 def make_client():
     app = FastAPI()
     app.include_router(documents_router)
@@ -85,6 +90,7 @@ def make_client():
     )
     app.state.embedding_service = FakeEmbeddingService()
     app.state.retrieval_service = TenantAwareRetrieval()
+    app.state.answer_cache = FakeAnswerCache()
 
     @app.get("/test/identity")
     async def identity(value: TenantIdentity = Depends(get_current_identity)):

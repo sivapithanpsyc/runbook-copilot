@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from app.graph.workflow import build_chat_graph
 
 
 from fastapi import FastAPI
@@ -107,6 +108,11 @@ async def lifespan(app: FastAPI):
     retrieval_service = get_retrieval_service()
     retrieval_service.ensure_collection()
     app.state.retrieval_service = retrieval_service
+    app.state.chat_graph = build_chat_graph(
+        retrieval_service,
+        settings,
+        min_score=settings.min_score,
+    )
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.answer_cache = AnswerCache(
         app.state.redis,

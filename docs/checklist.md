@@ -118,13 +118,13 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [x] Test: hit, miss, per-tenant keys
 
 ## Step 10: LangGraph workflow
-- [ ] State defined (`question`, `tenant_id`, `chunks`, `top_score`, `decision`, `answer`, `citations`)
+- [x] State defined (`question`, `tenant_id`, `session_id`, `history`, `chunks`, `top_score`, `decision`, `answer`, `citations`)
 - [ ] Nodes: `guardrail`, `retrieve`, `assess`, `respond`, `fallback`, `refuse`
 - [ ] Guardrail rejects empty, oversized and obvious injection input
 - [ ] `assess` routes by `top_score` vs `MIN_SCORE`
 - [ ] Fallback and refuse return fixed messages with no LLM call
 - [ ] Route calls the graph, cache check stays before it
-- [ ] `messages` table stores conversation history, last N turns passed to `respond`
+- [x] `messages` table stores tenant/session scoped conversation history; last 5 turns passed to `respond`
 - [ ] Logs show each node and the final path (`guardrail>retrieve>assess>respond`)
 - [ ] Path differs for a good, off-topic and empty question
 - [ ] Behavior matches Step 9 for normal questions

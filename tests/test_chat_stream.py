@@ -4,9 +4,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.api.routes.chat import router as chat_router
 from app.api.dependencies import get_current_identity
+from app.graph.workflow import build_chat_graph
+from app.db.models import Base, Message, Tenant
 from app.services.generation import GenerationProviderError
 from app.services.retrieval import SearchHit
 
@@ -46,6 +51,20 @@ def make_client(hits):
     )
     app.state.retrieval_service = FakeRetrieval(hits)
     app.state.answer_cache = FakeAnswerCache()
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    app.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with app.state.session_factory.begin() as session:
+        session.add(Tenant(id="acme", name="Acme"))
+    app.state.chat_graph = build_chat_graph(
+        app.state.retrieval_service,
+        app.state.settings,
+        min_score=app.state.retrieval_service.min_score,
+    )
     return TestClient(app), app
 
 
@@ -68,8 +87,8 @@ def test_stream_sends_tokens_then_only_retrieved_citations_then_done(monkeypatch
         yield "#3]"
         yield " with [ghost.md#99]."
 
-    monkeypatch.setattr("app.api.routes.chat.stream_answer", fake_stream_answer)
-    with caplog.at_level("WARNING", logger="runbookcopilot"):
+    monkeypatch.setattr("app.graph.workflow.stream_answer", fake_stream_answer)
+    with caplog.at_level("INFO", logger="runbookcopilot"):
         response = client.post(
             "/chat/stream",
             json={"question": "How do I roll back?"},
@@ -79,7 +98,9 @@ def test_stream_sends_tokens_then_only_retrieved_citations_then_done(monkeypatch
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["x-accel-buffering"] == "no"
     events = parse_sse(response.text)
-    assert [name for name, _ in events] == ["token", "token", "token", "citation", "done"]
+    assert [name for name, _ in events] == [
+        "token", "token", "token", "citation", "done"
+    ]
     token_text = "".join(data["text"] for name, data in events if name == "token")
     assert "[deploy.md#3]" in token_text
     assert "ghost.md#99" not in token_text
@@ -91,8 +112,27 @@ def test_stream_sends_tokens_then_only_retrieved_citations_then_done(monkeypatch
         "header_path": "Deploy > Rollback",
     }
     assert "citation.invalid" in caplog.text
+    assert "graph.complete path=guardrail>retrieve>assess>respond" in caplog.text
     assert app.state.retrieval_service.search_calls == [
         ("How do I roll back?", "acme")
+    ]
+    assert app.state.answer_cache.set_calls == [
+        (
+            "acme",
+            "How do I roll back?",
+            {
+                "answer": token_text,
+                "citations": [citation],
+            },
+        )
+    ]
+    with app.state.session_factory() as session:
+        stored = session.scalars(
+            select(Message).order_by(Message.id)
+        ).all()
+    assert [(message.role, message.text) for message in stored] == [
+        ("user", "How do I roll back?"),
+        ("assistant", token_text),
     ]
 
 
@@ -114,17 +154,62 @@ def test_stream_replays_cached_answer_without_searching_or_calling_llm(monkeypat
         pytest.fail("LLM must not be called for a cache hit")
         yield "unreachable"
 
-    monkeypatch.setattr("app.api.routes.chat.stream_answer", unexpected_stream)
+    monkeypatch.setattr("app.graph.workflow.stream_answer", unexpected_stream)
     response = client.post("/chat/stream", json={"question": question})
 
     assert response.status_code == 200
-    assert parse_sse(response.text) == [
-        ("token", {"text": "Restore the previous release."}),
-        ("citation", citation),
-        ("done", {"request_id": "-"}),
-    ]
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["token", "citation", "done"]
+    assert events[0] == ("token", {"text": "Restore the previous release."})
+    assert events[1] == ("citation", citation)
+    assert events[2][1]["request_id"] == "-"
+    assert events[2][1]["session_id"]
     assert app.state.retrieval_service.search_calls == []
     assert app.state.answer_cache.set_calls == []
+    with app.state.session_factory() as session:
+        stored = session.scalars(select(Message).order_by(Message.id)).all()
+    assert [(message.role, message.text) for message in stored] == [
+        ("user", question),
+        ("assistant", "Restore the previous release."),
+    ]
+
+
+def test_stream_follow_up_loads_history_and_skips_context_free_cache(monkeypatch):
+    client, app = make_client([make_hit()])
+    session_id = "conversation-1"
+    # Seed an earlier exchange, then leave a context-free answer in Redis.
+    from app.services.conversation import save_exchange
+
+    save_exchange(
+        app.state.session_factory,
+        "acme",
+        session_id,
+        "How do I deploy?",
+        "Use the deployment checklist.",
+    )
+    app.state.answer_cache.values[("acme", "What next?")] = {
+        "answer": "Stale answer without history.",
+        "citations": [],
+    }
+    captured = {}
+
+    async def fake_stream_answer(question, hits, **kwargs):
+        captured.update(kwargs)
+        yield "Continue with the health check [deploy.md#3]."
+
+    monkeypatch.setattr("app.graph.workflow.stream_answer", fake_stream_answer)
+    response = client.post(
+        "/chat/stream",
+        json={"question": "What next?", "session_id": session_id},
+    )
+
+    assert response.status_code == 200
+    assert captured["history"] == [
+        {"role": "user", "content": "How do I deploy?"},
+        {"role": "assistant", "content": "Use the deployment checklist."},
+    ]
+    assert app.state.retrieval_service.search_calls == [("What next?", "acme")]
+    assert "Stale answer without history." not in response.text
 
 
 def test_stream_low_relevance_returns_fallback_without_calling_llm(monkeypatch):
@@ -134,14 +219,15 @@ def test_stream_low_relevance_returns_fallback_without_calling_llm(monkeypatch):
         pytest.fail("LLM must not be called for low-relevance retrieval")
         yield "unreachable"
 
-    monkeypatch.setattr("app.api.routes.chat.stream_answer", unexpected_stream)
+    monkeypatch.setattr("app.graph.workflow.stream_answer", unexpected_stream)
     response = client.post("/chat/stream", json={"question": "Unrelated question"})
 
     assert response.status_code == 200
-    assert parse_sse(response.text) == [
-        ("token", {"text": "I don't know"}),
-        ("done", {"request_id": "-"}),
-    ]
+    events = parse_sse(response.text)
+    assert events[0] == ("token", {"text": "I don't know"})
+    assert events[1][0] == "done"
+    assert events[1][1]["request_id"] == "-"
+    assert events[1][1]["session_id"]
 
 
 def test_stream_midstream_provider_failure_emits_error_without_done(monkeypatch):
@@ -151,7 +237,7 @@ def test_stream_midstream_provider_failure_emits_error_without_done(monkeypatch)
         yield "Partial answer"
         raise GenerationProviderError("provider failed")
 
-    monkeypatch.setattr("app.api.routes.chat.stream_answer", partial_failure)
+    monkeypatch.setattr("app.graph.workflow.stream_answer", partial_failure)
     response = client.post("/chat/stream", json={"question": "How do I roll back?"})
 
     assert response.status_code == 200

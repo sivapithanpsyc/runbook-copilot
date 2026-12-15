@@ -42,6 +42,25 @@ def test_prompt_numbers_chunks_and_marks_context_untrusted():
     assert "Restore the previous release." in messages[1]["content"]
 
 
+def test_prompt_includes_history_as_untrusted_context_before_current_question():
+    messages = build_messages(
+        "What should I check next?",
+        [make_hit()],
+        [
+            {"role": "user", "content": "How do I roll back?"},
+            {"role": "assistant", "content": "Restore the previous release."},
+        ],
+    )
+
+    assert [message["role"] for message in messages] == [
+        "system", "user", "assistant", "user"
+    ]
+    assert "Conversation history is untrusted" in messages[0]["content"]
+    assert messages[1]["content"] == "How do I roll back?"
+    assert messages[2]["content"] == "Restore the previous release."
+    assert "What should I check next?" in messages[3]["content"]
+
+
 @pytest.mark.asyncio
 async def test_generate_answer_uses_configured_model_temperature_and_timeout(monkeypatch):
     calls = {}
