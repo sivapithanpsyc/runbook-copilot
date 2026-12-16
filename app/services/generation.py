@@ -4,9 +4,15 @@ import asyncio
 import json
 import logging
 import math
+import os
 import time
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
+
+from dotenv import load_dotenv
+
+load_dotenv()
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 from litellm import acompletion
 

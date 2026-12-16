@@ -60,8 +60,8 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 | 6 | Grounded answer | Groq answers from retrieved chunks | Complete |
 | 7 | SSE streaming and citations | Streamed answer with TTFT | Complete |
 | 8 | Multi-tenancy | Tenants are isolated | Complete |
-| 9 | Redis cache | Repeat questions are fast |
-| 10 | LangGraph | Guardrail, retrieve, respond, with fallback |
+| 9 | Redis cache | Repeat questions are fast | Complete |
+| 10 | LangGraph | Guardrail, retrieve, respond, with fallback | Complete |
 | 11 | Postgres usage and SQL analytics | Usage reports with window functions |
 | 12 | Evaluation and Langfuse | Retrieval quality as a number |
 | 13 | NGINX, RBAC and injection tests | Gateway and safety |
@@ -380,7 +380,9 @@ INFO graph.done path=guardrail>retrieve>assess>respond total_ms=1850
 INFO graph.node name=assess decision=fallback reason=low_relevance
 ```
 
-**Verify:** The path in the log differs for a good question, an off-topic question and an empty question. Behavior is the same as Step 9, and the structure is clearer.
+**Verify:** The graph tests cover the respond, low-relevance fallback, and refusal paths for empty, oversized, and injection-style questions. They assert each node and final path in the logs, and confirm fallback/refusal skip generation. The streaming chat route checks Redis before retrieval, invokes the graph on a miss, and passes tenant-scoped history from the last five exchanges. The cache, graph, streaming, and conversation test modules passed together (17 passed).
+
+**Status: Complete.** `POST /chat/stream` uses a LangGraph workflow with `guardrail`, `retrieve`, `assess`, `respond`, `fallback`, and `refuse` nodes. Cache lookup runs before the graph. Conversation exchanges are stored in PostgreSQL by tenant and session and up to five prior turns are passed into generation. Node and path logging is asserted by tests.
 
 **Next:** Step 11 records usage for analytics.
 

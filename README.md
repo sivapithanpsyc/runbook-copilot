@@ -157,11 +157,11 @@ curl -H 'X-API-Key: dev-only-acme-member-key-change-me' \
 - [x] Upload, chunk (by header), embed, store in Qdrant with `tenant_id`
 - [x] Tenant-filtered search
 - [ ] Groq via LiteLLM, streamed over SSE with citations
-- [ ] Redis cache, with TTFT and cache-hit timing logged
+- [x] Redis cache, with TTFT and cache-hit timing logged
 
 ### Phase 2: Agent and analytics (learn: graph state, fallbacks, window functions)
-- [ ] LangGraph: guardrail -> retrieve -> respond, with an "I don't know" branch
-- [ ] Conversation history in Postgres (add other memory types only if you need them)
+- [x] LangGraph: guardrail -> retrieve -> respond, with an "I don't know" branch
+- [x] Conversation history in Postgres (add other memory types only if you need them)
 - [ ] Usage events table and window-function queries
 - [ ] Langfuse tracing (optional)
 - [ ] Small eval set: 20 Q&A pairs, measure retrieval hit-rate

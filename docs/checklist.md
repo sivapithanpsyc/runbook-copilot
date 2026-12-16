@@ -119,15 +119,17 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 
 ## Step 10: LangGraph workflow
 - [x] State defined (`question`, `tenant_id`, `session_id`, `history`, `chunks`, `top_score`, `decision`, `answer`, `citations`)
-- [ ] Nodes: `guardrail`, `retrieve`, `assess`, `respond`, `fallback`, `refuse`
-- [ ] Guardrail rejects empty, oversized and obvious injection input
-- [ ] `assess` routes by `top_score` vs `MIN_SCORE`
-- [ ] Fallback and refuse return fixed messages with no LLM call
-- [ ] Route calls the graph, cache check stays before it
+- [x] Nodes: `guardrail`, `retrieve`, `assess`, `respond`, `fallback`, `refuse`
+- [x] Guardrail rejects empty, oversized and obvious injection input
+- [x] `assess` routes by `top_score` vs `MIN_SCORE`
+- [x] Fallback and refuse return fixed messages with no LLM call
+- [x] Streaming chat route calls the graph, cache check stays before it
 - [x] `messages` table stores tenant/session scoped conversation history; last 5 turns passed to `respond`
-- [ ] Logs show each node and the final path (`guardrail>retrieve>assess>respond`)
-- [ ] Path differs for a good, off-topic and empty question
-- [ ] Behavior matches Step 9 for normal questions
+- [x] Logs show each node and the final path (`guardrail>retrieve>assess>respond`)
+- [x] Path differs for a good, off-topic and empty question
+- [x] Behavior matches Step 9 for normal questions
+
+**Status: Complete.** Focused cache, graph, streaming, and conversation tests passed (17 passed).
 
 ## Step 11: Postgres usage and SQL analytics
 - [ ] `usage_events` table created
