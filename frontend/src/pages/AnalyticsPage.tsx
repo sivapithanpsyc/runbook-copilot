@@ -1,0 +1,5 @@
+import { Activity, Clock3, Users } from 'lucide-react'
+
+export function AnalyticsPage() {
+  return <div className="page-content"><div className="page-heading"><div><div className="greeting">WORKSPACE INSIGHTS</div><h1>Analytics</h1><p>Understand how your team gets answers from its knowledge.</p></div></div><div className="unavailable-panel panel"><div className="unavailable-icon"><Activity size={22} /></div><span className="coming-label">NOT AVAILABLE IN THIS API</span><h2>Insights are ready when your API is</h2><p>The API does not currently expose usage events, response latency, or TTFT metrics. These can be added once analytics endpoints are available.</p><div className="unavailable-grid"><div><Activity size={17} /><b>Query volume</b><span>Questions over time</span></div><div><Clock3 size={17} /><b>Response latency</b><span>Time to first token and completion</span></div><div><Users size={17} /><b>Team activity</b><span>Workspace level usage</span></div></div><span className="contract-note">No analytics endpoint is currently defined by the backend.</span></div></div>
+}
