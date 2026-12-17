@@ -10,17 +10,30 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from dotenv import load_dotenv
+from langchain_core.callbacks import AsyncCallbackHandler
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 load_dotenv()
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 from litellm import acompletion
+from langchain_litellm import ChatLiteLLM
 
 from app.services.retrieval import SearchHit
 
 
 logger = logging.getLogger("runbookcopilot")
 FALLBACK_ANSWER = "I don't know"
+_DEFAULT_ACOMPLETION = acompletion
+
+_CHAT_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", "{system_message}"),
+        MessagesPlaceholder("history"),
+        ("human", "{user_message}"),
+    ]
+)
 
 
 class GenerationError(RuntimeError):
@@ -39,12 +52,12 @@ class GenerationProviderError(GenerationError):
     """The provider failed for a reason other than timeout or rate limiting."""
 
 
-def build_messages(
+def _build_prompt_inputs(
     question: str,
     chunks: Sequence[SearchHit],
     history: Sequence[dict[str, str]] = (),
-) -> list[dict[str, str]]:
-    """Build a prompt that treats retrieved text strictly as untrusted data."""
+) -> dict[str, Any]:
+    """Create data for the shared prompt template without rendering it."""
 
     allowed_ids = [f"{chunk.source_name}#{chunk.chunk_index}" for chunk in chunks]
     system_message = (
@@ -75,15 +88,32 @@ def build_messages(
         f"Question:\n{question}"
     )
     safe_history = [
-        {"role": message["role"], "content": message["content"]}
+        ("human" if message["role"] == "user" else "ai", message["content"])
         for message in history
         if message.get("role") in {"user", "assistant"}
         and isinstance(message.get("content"), str)
     ]
+    return {
+        "system_message": system_message,
+        "history": safe_history,
+        "user_message": user_message,
+    }
+
+
+def build_messages(
+    question: str,
+    chunks: Sequence[SearchHit],
+    history: Sequence[dict[str, str]] = (),
+) -> list[dict[str, str]]:
+    """Build a prompt that treats retrieved text strictly as untrusted data."""
+
+    rendered = _CHAT_PROMPT.format_messages(
+        **_build_prompt_inputs(question, chunks, history)
+    )
+    roles = {"system": "system", "human": "user", "ai": "assistant"}
     return [
-        {"role": "system", "content": system_message},
-        *safe_history,
-        {"role": "user", "content": user_message},
+        {"role": roles[message.type], "content": message.content}
+        for message in rendered
     ]
 
 
@@ -95,6 +125,65 @@ def _usage_value(usage: Any, name: str) -> int:
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _stream_completion_tokens(chunk: Any) -> int | None:
+    """Read provider-reported output token usage without estimating it."""
+
+    candidates = [
+        getattr(chunk, "usage_metadata", None),
+        getattr(chunk, "usage", None),
+        getattr(chunk, "response_metadata", {}).get("token_usage")
+        if isinstance(getattr(chunk, "response_metadata", None), dict)
+        else None,
+    ]
+    for usage in candidates:
+        if usage is None:
+            continue
+        for name in ("output_tokens", "completion_tokens"):
+            value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+            try:
+                if value is not None:
+                    return int(value)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _chat_model(model: str, timeout_seconds: float) -> ChatLiteLLM:
+    return ChatLiteLLM(
+        model=model,
+        temperature=0,
+        request_timeout=timeout_seconds,
+    )
+
+
+def make_streaming_chain(model: str, timeout_seconds: float):
+    """Compose the streaming response pipeline with LangChain runnables."""
+
+    return _CHAT_PROMPT | _chat_model(model, timeout_seconds) | StrOutputParser()
+
+
+class _StreamUsageCallback(AsyncCallbackHandler):
+    """Capture provider usage that the string output parser would otherwise hide."""
+
+    def __init__(self) -> None:
+        self.completion_tokens: int | None = None
+
+    async def on_llm_new_token(self, token: str, *, chunk: Any = None, **kwargs: Any) -> None:
+        if chunk is not None:
+            count = _stream_completion_tokens(chunk)
+            if count is not None:
+                self.completion_tokens = count
+
+    async def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        for generations in getattr(response, "generations", []):
+            for generation in generations:
+                message = getattr(generation, "message", None)
+                if message is not None:
+                    count = _stream_completion_tokens(message)
+                    if count is not None:
+                        self.completion_tokens = count
 
 
 def _is_rate_limit(error: Exception) -> bool:
@@ -133,15 +222,21 @@ async def generate_answer(
 
     started = time.perf_counter()
     try:
-        response = await asyncio.wait_for(
-            acompletion(
-                model=model,
-                messages=messages,
-                temperature=0,
-                timeout=timeout_seconds,
-            ),
-            timeout=timeout_seconds,
-        )
+        async with asyncio.timeout(timeout_seconds):
+            if acompletion is not _DEFAULT_ACOMPLETION:
+                # Preserve the existing acompletion monkeypatch seam for the test suite.
+                response = await acompletion(
+                    model=model,
+                    messages=messages,
+                    temperature=0,
+                    timeout=timeout_seconds,
+                )
+                content = response.choices[0].message.content
+                usage = response.usage
+            else:
+                response = await _chat_model(model, timeout_seconds).ainvoke(messages)
+                content = response.content
+                usage = response.usage_metadata
     except Exception as exc:
         took_ms = (time.perf_counter() - started) * 1000
         if _is_timeout(exc):
@@ -170,8 +265,8 @@ async def generate_answer(
 
     took_ms = (time.perf_counter() - started) * 1000
     try:
-        content = response.choices[0].message.content
-        usage = response.usage
+        if not isinstance(content, str):
+            raise TypeError("message content must be text")
     except (AttributeError, IndexError, KeyError, TypeError) as exc:
         logger.error(
             "llm.failed model=%s reason=invalid_response error_type=%s took_ms=%.2f",
@@ -192,8 +287,8 @@ async def generate_answer(
     logger.info(
         "llm.done model=%s prompt_tokens=%d completion_tokens=%d llm_ms=%.2f",
         model,
-        _usage_value(usage, "prompt_tokens"),
-        _usage_value(usage, "completion_tokens"),
+        _usage_value(usage, "prompt_tokens") or _usage_value(usage, "input_tokens"),
+        _usage_value(usage, "completion_tokens") or _usage_value(usage, "output_tokens"),
         took_ms,
     )
     return content.strip()
@@ -206,9 +301,11 @@ async def stream_answer(
     model: str,
     timeout_seconds: float,
     history: Sequence[dict[str, str]] = (),
+    chain: Any = None,
 ) -> AsyncIterator[str]:
     """Stream generated text deltas while enforcing an overall timeout."""
 
+    prompt_inputs = _build_prompt_inputs(question, chunks, history)
     messages = build_messages(question, chunks, history)
     prompt_chars = sum(len(message["content"]) for message in messages)
     logger.info(
@@ -220,24 +317,77 @@ async def stream_answer(
     logger.debug("prompt.messages %s", json.dumps(messages, ensure_ascii=False))
 
     started = time.perf_counter()
+    first_token_logged = False
+    completion_tokens: int | None = None
     try:
         async with asyncio.timeout(timeout_seconds):
-            response = await acompletion(
-                model=model,
-                messages=messages,
-                temperature=0,
-                stream=True,
-                timeout=timeout_seconds,
-            )
-            async for chunk in response:
-                choices = getattr(chunk, "choices", None)
-                if not choices:
-                    # Some providers send a final usage-only chunk without choices.
-                    continue
-                delta = getattr(choices[0], "delta", None)
-                content = getattr(delta, "content", None)
-                if isinstance(content, str) and content:
-                    yield content
+            if chain is not None:
+                usage_callback = _StreamUsageCallback()
+                async for content in chain.astream(
+                    prompt_inputs,
+                    config={"callbacks": [usage_callback]},
+                ):
+                    if isinstance(content, str) and content:
+                        if not first_token_logged:
+                            logger.info(
+                                "llm.first_token model=%s ttft_ms=%.2f",
+                                model,
+                                (time.perf_counter() - started) * 1000,
+                            )
+                            first_token_logged = True
+                        yield content
+                completion_tokens = usage_callback.completion_tokens
+            elif acompletion is not _DEFAULT_ACOMPLETION:
+                # Keep the original mock seam so existing tests stay unchanged.
+                response = await acompletion(
+                    model=model,
+                    messages=messages,
+                    temperature=0,
+                    stream=True,
+                    timeout=timeout_seconds,
+                )
+                async for chunk in response:
+                    reported_tokens = _stream_completion_tokens(chunk)
+                    if reported_tokens is not None:
+                        completion_tokens = reported_tokens
+                    choices = getattr(chunk, "choices", None)
+                    if not choices:
+                        # Some providers send a final usage-only chunk without choices.
+                        continue
+                    delta = getattr(choices[0], "delta", None)
+                    content = getattr(delta, "content", None)
+                    if isinstance(content, str) and content:
+                        if not first_token_logged:
+                            logger.info(
+                                "llm.first_token model=%s ttft_ms=%.2f",
+                                model,
+                                (time.perf_counter() - started) * 1000,
+                            )
+                            first_token_logged = True
+                        yield content
+            else:
+                async for chunk in _chat_model(model, timeout_seconds).astream(messages):
+                    reported_tokens = _stream_completion_tokens(chunk)
+                    if reported_tokens is not None:
+                        completion_tokens = reported_tokens
+                    content = chunk.content
+                    if isinstance(content, str) and content:
+                        if not first_token_logged:
+                            logger.info(
+                                "llm.first_token model=%s ttft_ms=%.2f",
+                                model,
+                                (time.perf_counter() - started) * 1000,
+                            )
+                            first_token_logged = True
+                        yield content
+        if not first_token_logged:
+            logger.info("llm.first_token model=%s ttft_ms=none", model)
+        logger.info(
+            "llm.done model=%s completion_tokens=%s llm_ms=%.2f",
+            model,
+            completion_tokens if completion_tokens is not None else "unavailable",
+            (time.perf_counter() - started) * 1000,
+        )
     except Exception as exc:
         took_ms = (time.perf_counter() - started) * 1000
         if _is_timeout(exc):

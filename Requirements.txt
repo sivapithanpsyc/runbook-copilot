@@ -17,8 +17,11 @@ qdrant-client==1.12.1
 fastembed>=0.7.1,<1.0          # local embeddings; 0.7.1 adds the embedding_size API
 
 # LLM access and agent workflow
-litellm>=1.50,<2.0             # talks to Groq; no separate groq package needed
-langgraph>=0.2,<2.0            # guardrail -> retrieve -> respond graph
+litellm>=1.106.2,<2.0          # floor required by langchain-litellm; talks to Groq
+langchain-core==1.9.4          # prompt and runnable abstractions
+langchain-litellm==0.12.0      # ChatLiteLLM model integration for LiteLLM
+langchain-text-splitters==1.2.0 # Markdown and recursive character splitting
+langgraph==1.3.3               # guardrail -> retrieve -> respond graph
 
 # Cache and persistence
 redis>=5.0,<7.0

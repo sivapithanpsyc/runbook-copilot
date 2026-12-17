@@ -89,3 +89,87 @@ def test_summary_log_reports_section_and_chunk_metrics(caplog):
     assert "chunks=1" in caplog.text
     assert "avg_chars=" in caplog.text
     assert "max_chars=" in caplog.text
+
+
+def test_header_path_uses_heading_levels_one_through_three():
+    chunks = chunk_markdown(
+        "# Deployment Runbook\nIntro\n## Rollback\nSteps\n### Rollback steps\nVerify",
+        "deploy.md",
+        chunk_size=100,
+        chunk_overlap=10,
+    )
+
+    assert [chunk.header_path for chunk in chunks] == [
+        "Deployment Runbook",
+        "Deployment Runbook > Rollback",
+        "Deployment Runbook > Rollback > Rollback steps",
+    ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_heading_like_lines_inside_both_fence_types_remain_body_text(fence):
+    markdown = (
+        "# Operations\nBefore\n"
+        f"{fence}markdown\n# comment\n## not a heading\n{fence}\n"
+        "After\n## Rollback\nRestore the release."
+    )
+
+    chunks = chunk_markdown(
+        markdown,
+        "ops.md",
+        chunk_size=200,
+        chunk_overlap=10,
+    )
+
+    assert [chunk.header_path for chunk in chunks] == [
+        "Operations",
+        "Operations > Rollback",
+    ]
+    assert "# comment" in chunks[0].text
+    assert "## not a heading" in chunks[0].text
+
+
+def test_text_before_first_heading_is_preserved():
+    chunks = chunk_markdown(
+        "Preamble text.\n# Main section\nSection text.",
+        "preamble.md",
+        chunk_size=100,
+        chunk_overlap=10,
+    )
+
+    assert [(chunk.header_path, chunk.text) for chunk in chunks] == [
+        ("", "Preamble text."),
+        ("Main section", "Section text."),
+    ]
+
+
+def test_chunk_indices_are_sequential_across_sections():
+    chunks = chunk_markdown(
+        "# First\n" + ("abcdefghij" * 5) + "\n# Second\n" + ("klmnopqrst" * 5),
+        "sections.md",
+        chunk_size=24,
+        chunk_overlap=8,
+    )
+
+    assert len(chunks) > 2
+    assert [chunk.chunk_index for chunk in chunks] == list(range(len(chunks)))
+    assert chunks[0].header_path == "First"
+    assert chunks[-1].header_path == "Second"
+
+
+def test_recursive_splitter_observes_character_size_and_overlap():
+    body = "0123456789" * 8
+    chunks = chunk_markdown(
+        f"## Long section\n{body}",
+        "long.md",
+        chunk_size=30,
+        chunk_overlap=10,
+    )
+
+    assert len(chunks) > 1
+    assert all(len(chunk.text) <= 30 for chunk in chunks)
+    assert chunks[0].text[-10:] == chunks[1].text[:10]
+
+
+def test_whitespace_only_input_stays_empty_with_splitters():
+    assert chunk_markdown(" \n\t ", "empty.md", chunk_size=40, chunk_overlap=5) == []

@@ -27,32 +27,41 @@ FastAPI (API key -> tenant_id + role, SSE)
   ├── Redis: cache check (key = tenant + question)
   │
   ▼
-LangGraph:  guardrail -> retrieve -> respond   <- Phase 2
-                           │           │
-                           ▼           ▼
-                        Qdrant     LiteLLM -> Groq
-                    (filter by     (streams tokens)
-                     tenant_id)
+LangGraph: guardrail -> retrieve -> assess -> respond
+                          │                       │
+                          ▼                       ▼
+               TenantQdrantRetriever       LangChain LCEL chain
+                          │             ChatPromptTemplate | ChatLiteLLM
+                          ▼                | StrOutputParser
+                 Qdrant (tenant filter)          │
+                                                 ▼
+                                           LiteLLM -> Groq
 
 PostgreSQL: tenants, api keys, documents, usage events
 Langfuse (optional): traces
 ```
 
-## Tech stack
+## Technology choices
 
 | Area | Tool | Why |
 |---|---|---|
 | API + streaming | FastAPI (SSE) | Async API, token streaming |
 | Vector DB | Qdrant | Stores chunk embeddings and metadata |
 | Embeddings | `fastembed` or `sentence-transformers` (e.g. `bge-small-en-v1.5`) | Groq has no embedding models, so run them locally |
+| Markdown splitting | LangChain Text Splitters (`MarkdownHeaderTextSplitter`, `RecursiveCharacterTextSplitter`) | Preserve heading paths and split by configured character size and overlap |
 | LLM | Groq via LiteLLM | Free API, easy to swap models |
+| Prompt and output parsing | LangChain Core (`ChatPromptTemplate`, `StrOutputParser`) | Keeps the grounded prompt and model output in a composable interface |
+| Chat model integration | `ChatLiteLLM` from `langchain-litellm` | Runs LiteLLM through LangChain's async streaming chat model API |
 | Agent | LangGraph | Explicit steps and state |
+| LangChain retriever | Custom `BaseRetriever` adapter over `RetrievalService.search` | Exposes tenant-filtered Qdrant hits as LangChain `Document` values without changing Qdrant behavior |
 | Cache | Redis | Skip repeated work |
 | SQL | PostgreSQL + SQLAlchemy | Tenants, keys, usage analytics |
 | Gateway | NGINX | Rate limiting, streaming proxy |
 | Tests | pytest | Core behavior and security |
 
 Redis, Qdrant, PostgreSQL and NGINX are services. Run them with Docker Compose.
+
+LangChain is used for prompt formatting, the tenant-scoped retriever adapter, and the LCEL streaming response chain. LangGraph continues to control the guardrail, retrieval, relevance, response, and fallback paths. The custom retriever calls the existing Qdrant service; `langchain-qdrant` is not used so `qdrant-client` stays pinned at 1.12.1. See [LANGCHAIN_NOTES.md](LANGCHAIN_NOTES.md) for component locations and version pins.
 
 ## Concepts and where they live
 

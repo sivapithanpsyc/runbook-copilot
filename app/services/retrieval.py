@@ -1,5 +1,6 @@
 """Qdrant storage and tenant-filtered vector search."""
 
+import inspect
 import json
 import logging
 import math
@@ -9,6 +10,9 @@ from functools import lru_cache
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
+from pydantic import Field
 from qdrant_client import QdrantClient, models
 
 from app.config import get_settings
@@ -31,6 +35,42 @@ class SearchHit:
     source_name: str
     header_path: str
     text: str
+
+
+class TenantQdrantRetriever(BaseRetriever):
+    """Adapt RetrievalService.search while requiring tenant and result limit."""
+
+    retrieval_service: Any = Field(exclude=True)
+    tenant_id: str = Field(min_length=1)
+    top_k: int = Field(gt=0)
+
+    def _get_relevant_documents(self, query: str, *, run_manager) -> list[Document]:
+        search_parameters = inspect.signature(self.retrieval_service.search).parameters
+        accepts_top_k = "top_k" in search_parameters or any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in search_parameters.values()
+        )
+        search_kwargs = {"tenant_id": self.tenant_id}
+        if accepts_top_k:
+            search_kwargs["top_k"] = self.top_k
+
+        hits: list[SearchHit] = self.retrieval_service.search(query, **search_kwargs)
+        return [
+            Document(
+                page_content=hit.text,
+                metadata={
+                    "document_id": hit.document_id,
+                    "chunk_index": hit.chunk_index,
+                    "source_name": hit.source_name,
+                    "header_path": hit.header_path,
+                    "chunk_id": f"{hit.source_name}#{hit.chunk_index}",
+                    "score": hit.score,
+                    "tenant_id": hit.tenant_id,
+                    "point_id": hit.point_id,
+                },
+            )
+            for hit in hits
+        ]
 
 
 class RetrievalService:

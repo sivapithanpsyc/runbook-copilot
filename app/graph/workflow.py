@@ -8,7 +8,12 @@ from starlette.concurrency import run_in_threadpool
 
 from app.graph.state import ChatState
 from app.services.citations import CitationFilter
-from app.services.generation import FALLBACK_ANSWER, stream_answer
+from app.services.generation import (
+    FALLBACK_ANSWER,
+    make_streaming_chain,
+    stream_answer,
+)
+from app.services.retrieval import SearchHit, TenantQdrantRetriever
 
 logger = logging.getLogger("runbookcopilot")
 
@@ -40,13 +45,30 @@ def guardrail(state: ChatState) -> dict[str, str]:
     return {"decision": "retrieve"}
 
 
-def make_retrieve_node(retrieval_service):
+def make_retrieve_node(retrieval_service, top_k: int):
     async def retrieve(state: ChatState) -> dict:
-        chunks = await run_in_threadpool(
-            retrieval_service.search,
-            state["question"],
+        retriever = TenantQdrantRetriever(
+            retrieval_service=retrieval_service,
             tenant_id=state["tenant_id"],
+            top_k=top_k,
         )
+        documents = await run_in_threadpool(
+            retriever.invoke,
+            state["question"],
+        )
+        chunks = [
+            SearchHit(
+                point_id=document.metadata["point_id"],
+                score=document.metadata["score"],
+                tenant_id=document.metadata["tenant_id"],
+                document_id=document.metadata["document_id"],
+                chunk_index=document.metadata["chunk_index"],
+                source_name=document.metadata["source_name"],
+                header_path=document.metadata["header_path"],
+                text=document.page_content,
+            )
+            for document in documents
+        ]
         top_score = chunks[0].score if chunks else None
         logger.info(
             "graph.node name=retrieve hits=%d top_score=%s",
@@ -107,6 +129,10 @@ def finalize(state: ChatState) -> dict[str, str]:
 def make_respond_node(settings):
     async def respond(state: ChatState) -> dict:
         hits = state.get("chunks", [])
+        chain = make_streaming_chain(
+            settings.llm_model,
+            settings.llm_timeout_seconds,
+        )
         citation_filter = CitationFilter(hits)
         answer_parts = []
         token_count = 0
@@ -118,6 +144,7 @@ def make_respond_node(settings):
             model=settings.llm_model,
             timeout_seconds=settings.llm_timeout_seconds,
             history=state.get("history", []),
+            chain=chain,
         ):
             if not raw_text:
                 continue
@@ -150,9 +177,10 @@ def make_respond_node(settings):
 
 def build_chat_graph(retrieval_service, settings, min_score: float):
     graph = StateGraph(ChatState)
+    top_k = getattr(settings, "top_k", getattr(retrieval_service, "top_k", 5))
 
     graph.add_node("guardrail", guardrail)
-    graph.add_node("retrieve", make_retrieve_node(retrieval_service))
+    graph.add_node("retrieve", make_retrieve_node(retrieval_service, top_k))
     graph.add_node("assess", make_assess_node(min_score))
     graph.add_node("respond", make_respond_node(settings))
     graph.add_node("fallback", fallback)
