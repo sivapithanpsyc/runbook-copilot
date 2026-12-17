@@ -1,15 +1,55 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { streamChat } from '../services/api'
-import type { ChatMessage, StreamEvent } from '../types/api'
+import { api, streamChat } from '../services/api'
+import type { ChatMessage, ConversationSummary, StreamEvent } from '../types/api'
 
-export function useChat(setError: (error: string) => void) {
+const ACTIVE_SESSION_KEY = 'runbookcopilot.activeSessionId'
+
+export function useChat(setError: (error: string) => void, authenticated: boolean) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [sessionId, setSessionId] = useState<string>()
+  const [sessionId, setSessionIdState] = useState<string | undefined>(undefined)
+  const sessionIdRef = useRef<string | undefined>(undefined)
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
   const [question, setQuestion] = useState('')
   const [sending, setSending] = useState(false)
   const [lastQuery, setLastQuery] = useState<Date>()
   const scrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  function setSessionId(value: string | undefined) {
+    sessionIdRef.current = value
+    setSessionIdState(value)
+    if (value) localStorage.setItem(ACTIVE_SESSION_KEY, value)
+    else localStorage.removeItem(ACTIVE_SESSION_KEY)
+  }
+
+  const refreshConversations = useCallback(async () => {
+    try { setConversations(await api.listConversations()) }
+    catch (error) { setError((error as Error).message) }
+  }, [setError])
+
+  useEffect(() => {
+    if (!authenticated) return
+    let cancelled = false
+    setHistoryLoading(true)
+    void api.listConversations().then(async items => {
+      if (cancelled) return
+      setConversations(items)
+      const savedSession = localStorage.getItem(ACTIVE_SESSION_KEY)
+      if (!savedSession) return
+      try {
+        const conversation = await api.getConversation(savedSession)
+        if (cancelled) return
+        setSessionId(savedSession)
+        setMessages(conversation.messages.map(message => ({ ...message })))
+      } catch {
+        if (!cancelled) localStorage.removeItem(ACTIVE_SESSION_KEY)
+      }
+    }).catch(error => {
+      if (!cancelled) setError((error as Error).message)
+    }).finally(() => { if (!cancelled) setHistoryLoading(false) })
+    return () => { cancelled = true }
+  }, [authenticated, setError])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -27,7 +67,8 @@ export function useChat(setError: (error: string) => void) {
     setLastQuery(new Date())
     setMessages(current => [...current, { role: 'user', content: text }, { role: 'assistant', content: '', citations: [], pending: true }])
     try {
-      await streamChat(text, sessionId, handleStreamEvent, controller.signal)
+      await streamChat(text, sessionIdRef.current, handleStreamEvent, controller.signal)
+      void refreshConversations()
     } catch (error) {
       finishAssistantMessage()
       setError((error as Error).message)
@@ -72,6 +113,21 @@ export function useChat(setError: (error: string) => void) {
     setError('')
   }
 
+  async function openConversation(id: string) {
+    if (sending) return
+    setHistoryLoading(true)
+    setError('')
+    try {
+      const conversation = await api.getConversation(id)
+      setSessionId(id)
+      setMessages(conversation.messages.map(message => ({ ...message })))
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
   const clear = useCallback(() => {
     abortRef.current?.abort()
     setMessages([])
@@ -84,5 +140,5 @@ export function useChat(setError: (error: string) => void) {
     setLastQuery(new Date())
   }
 
-  return { messages, question, setQuestion, sending, lastQuery, scrollRef, send, onComposerKey, startNewConversation, clear, markActivity }
+  return { messages, sessionId, question, setQuestion, sending, lastQuery, scrollRef, conversations, historyLoading, refreshConversations, openConversation, send, onComposerKey, startNewConversation, clear, markActivity }
 }

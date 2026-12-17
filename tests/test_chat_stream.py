@@ -13,6 +13,7 @@ from app.api.dependencies import get_current_identity
 from app.graph.workflow import build_chat_graph
 from app.db.models import Base, Message, Tenant
 from app.services.generation import GenerationProviderError
+from app.services.conversation import save_exchange
 from app.services.retrieval import SearchHit
 
 
@@ -253,6 +254,29 @@ def test_stream_rejects_questions_over_max_length():
 
     assert response.status_code == 422
     assert app.state.retrieval_service.search_calls == []
+
+
+def test_conversation_endpoints_return_history_only_for_authenticated_tenant():
+    client, app = make_client([])
+    with app.state.session_factory.begin() as session:
+        session.add(Tenant(id="globex", name="Globex"))
+    save_exchange(app.state.session_factory, "acme", "session-a", "Deploy?", "Use the runbook.")
+    save_exchange(app.state.session_factory, "globex", "session-b", "Private?", "Private answer.")
+
+    listing = client.get("/chat/sessions")
+    assert listing.status_code == 200
+    assert [item["session_id"] for item in listing.json()] == ["session-a"]
+    assert listing.json()[0]["title"] == "Deploy?"
+
+    transcript = client.get("/chat/sessions/session-a")
+    assert transcript.json() == {
+        "session_id": "session-a",
+        "messages": [
+            {"role": "user", "content": "Deploy?"},
+            {"role": "assistant", "content": "Use the runbook."},
+        ],
+    }
+    assert client.get("/chat/sessions/session-b").status_code == 404
 
 class FakeAnswerCache:
     def __init__(self):

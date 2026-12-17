@@ -20,7 +20,12 @@ from app.services.generation import (
     GenerationTimeoutError,
     generate_answer,
 )
-from app.services.conversation import load_history, save_exchange
+from app.services.conversation import (
+    list_conversations,
+    load_conversation,
+    load_history,
+    save_exchange,
+)
 
 
 router = APIRouter()
@@ -45,6 +50,57 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+
+
+class ConversationSummary(BaseModel):
+    session_id: str
+    title: str
+    updated_at: str
+    message_count: int
+
+
+class ConversationMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ConversationResponse(BaseModel):
+    session_id: str
+    messages: list[ConversationMessage]
+
+
+@router.get("/chat/sessions", response_model=list[ConversationSummary])
+async def get_conversations(
+    request: Request,
+    identity: TenantIdentity = Depends(get_current_identity),
+) -> list[ConversationSummary]:
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        return []
+    conversations = await run_in_threadpool(list_conversations, session_factory, identity[0])
+    return [
+        ConversationSummary(
+            **{**conversation, "updated_at": conversation["updated_at"].isoformat()}
+        )
+        for conversation in conversations
+    ]
+
+
+@router.get("/chat/sessions/{session_id}", response_model=ConversationResponse)
+async def get_conversation(
+    session_id: str,
+    request: Request,
+    identity: TenantIdentity = Depends(get_current_identity),
+) -> ConversationResponse:
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    messages = await run_in_threadpool(
+        load_conversation, session_factory, identity[0], session_id
+    )
+    if not messages:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return ConversationResponse(session_id=session_id, messages=messages)
 
 
 @router.post("/chat", response_model=ChatResponse)

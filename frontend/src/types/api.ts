@@ -32,3 +32,15 @@ export interface ChatMessage {
   citations?: Citation[]
   pending?: boolean
 }
+
+export interface ConversationSummary {
+  session_id: string
+  title: string
+  updated_at: string
+  message_count: number
+}
+
+export interface ConversationResponse {
+  session_id: string
+  messages: { role: 'user' | 'assistant'; content: string }[]
+}

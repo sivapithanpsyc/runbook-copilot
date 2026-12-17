@@ -113,3 +113,17 @@
   .chat-welcome>p,.composer textarea,.markdown{font-size:12px}
   .suggestions button{font-size:11px}
 }
+
+/* Conversation history */
+.assistant-layout{grid-template-columns:190px minmax(0,1fr)}
+.conversation-history{padding-top:10px;display:flex;flex-direction:column;min-height:0;border-right:1px solid #ebedf1;padding-right:12px}
+.history-heading{display:flex;align-items:center;gap:8px;padding:7px 6px 11px;color:#6f5bd0;font-size:12px}
+.history-heading b{color:#41444f;font-weight:600}
+.history-list{overflow:auto;display:flex;flex-direction:column;gap:4px}
+.history-item{width:100%;border:0;border-radius:6px;background:transparent;padding:8px;text-align:left;display:flex;flex-direction:column;gap:5px;color:#4c4f5a;min-width:0}
+.history-item:hover,.history-item-active{background:#f0edfb}
+.history-item span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.history-item small,.history-empty{font-size:9px;color:#999da8}
+.history-empty{padding:8px;line-height:1.6;display:flex;align-items:center;gap:7px}
+@media(max-width:1100px){.assistant-layout{grid-template-columns:170px minmax(0,1fr)}}
+@media(max-width:820px){.assistant-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:8px}.conversation-history{height:78px;padding:0;border:0;border-bottom:1px solid #ebedf1;overflow:hidden}.history-heading{padding:3px 4px 6px}.history-list{flex-direction:row;overflow-x:auto;overflow-y:hidden}.history-item{width:160px;flex:none;border:1px solid #ececf1;padding:6px}.history-empty{padding:4px}.assistant-main{min-height:0}}

@@ -1,4 +1,4 @@
-import type { Citation, DeleteResponse, DocumentSummary, StreamEvent, UploadResponse } from '../types/api'
+import type { Citation, ConversationResponse, ConversationSummary, DeleteResponse, DocumentSummary, StreamEvent, UploadResponse } from '../types/api'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 let apiKey = localStorage.getItem('runbookcopilot.apiKey') || ''
@@ -56,6 +56,8 @@ export const api = {
   },
   deleteDocument: (id: string) => request<DeleteResponse>(`/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   chat: (question: string) => request<{ answer: string }>('/chat', { method: 'POST', body: JSON.stringify({ question }) }),
+  listConversations: () => request<ConversationSummary[]>('/chat/sessions'),
+  getConversation: (id: string) => request<ConversationResponse>(`/chat/sessions/${encodeURIComponent(id)}`),
 }
 
 export async function streamChat(
