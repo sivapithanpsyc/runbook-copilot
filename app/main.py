@@ -137,7 +137,7 @@ app = FastAPI(title="RunbookCopilot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://runbook-copilot-ui.sivapithanpsyc.workers.dev/"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
