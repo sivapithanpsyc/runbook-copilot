@@ -6,6 +6,7 @@ from uuid import uuid4
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from app.graph.workflow import build_chat_graph
+from fastapi.middleware.cors import CORSMiddleware
 
 
 from fastapi import FastAPI
@@ -134,6 +135,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="RunbookCopilot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(documents_router)
 app.include_router(chat_router)
 
