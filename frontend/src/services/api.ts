@@ -1,6 +1,20 @@
-import type { Citation, ConversationResponse, ConversationSummary, DeleteResponse, DocumentSummary, StreamEvent, UploadResponse } from '../types/api'
+import type { 
+  Citation, 
+  ConversationResponse, 
+  ConversationSummary, 
+  DeleteResponse, 
+  DocumentSummary, 
+  StreamEvent, 
+  UploadResponse 
+} from '../types/api'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+function withNgrokHeader(headers: Headers): Headers {
+  if (/ngrok-free\.(dev|app)|ngrok\.io/i.test(baseUrl)) {
+    headers.set('ngrok-skip-browser-warning', 'true')
+  }
+  return headers
+}
 let apiKey = localStorage.getItem('runbookcopilot.apiKey') || ''
 
 export const auth = {
@@ -20,7 +34,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers)
+  const headers =  withNgrokHeader(new Headers(init.headers))
   if (apiKey) headers.set('X-API-Key', apiKey)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
 
@@ -66,7 +80,7 @@ export async function streamChat(
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ) {
-  const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' })
+  const headers = withNgrokHeader(new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }))
   if (apiKey) headers.set('X-API-Key', apiKey)
   let response: Response
   try {

@@ -136,10 +136,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="RunbookCopilot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=get_settings().cors_origins,
     allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "ngrok-skip-browser-warning"],
 )
 app.add_middleware(RequestLoggingMiddleware)
 app.include_router(documents_router)

@@ -52,6 +52,12 @@ class Settings(ChunkingSettings):
     globex_admin_api_key: SecretStr = SecretStr("dev-only-globex-admin-key-change-me")
     globex_member_api_key: SecretStr = SecretStr("dev-only-globex-member-key-change-me")
 
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://<your-static-site>.onrender.com",
+    ]
+    
     @model_validator(mode="after")
     def validate_api_keys(self):
         values = [
