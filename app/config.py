@@ -55,7 +55,7 @@ class Settings(ChunkingSettings):
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://rangers-homeless-dodge-flashing.trycloudflare.com",
+        "https://runbook-copilot-299o.onrender.com",
     ]
 
     @model_validator(mode="after")
