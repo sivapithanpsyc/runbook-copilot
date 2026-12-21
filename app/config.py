@@ -55,9 +55,9 @@ class Settings(ChunkingSettings):
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://<your-static-site>.onrender.com",
+        "https://runbook-copilot-299o.onrender.com",
     ]
-    
+
     @model_validator(mode="after")
     def validate_api_keys(self):
         values = [
