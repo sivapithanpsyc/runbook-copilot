@@ -27,7 +27,7 @@ export function useDocuments(setError: (error: string) => void) {
       const error = docsResult.reason as ApiError
       if (error.status === 403) {
         setDocuments([])
-        setError('Document management requires an admin API key. Assistant access is still available.')
+        setError('Document management requires workspace admin access.')
       } else setError(error.message)
     }
     setLoading(false)

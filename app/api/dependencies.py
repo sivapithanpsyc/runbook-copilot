@@ -1,52 +1,54 @@
-"""API-key authentication and role dependencies."""
+"""JWT authentication and role dependencies."""
 
 import logging
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, Request
-from sqlalchemy import select
-
-from app.db.models import APIKey
-from app.db.session import hash_api_key
-
+import jwt
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from app.db.models import User
 
 logger = logging.getLogger("runbookcopilot")
 TenantIdentity = tuple[str, str]
+bearer = HTTPBearer(auto_error=False)
+
+
+async def get_authenticated_user(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> User:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="A valid bearer token is required")
+    settings = request.app.state.settings
+    try:
+        payload = jwt.decode(credentials.credentials, settings.jwt_secret.get_secret_value(), algorithms=["HS256"])
+        user_id = UUID(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from None
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        raise HTTPException(status_code=503, detail="Authentication is temporarily unavailable")
+    with session_factory() as session:
+        user = session.get(User, user_id)
+        if user is not None:
+            session.expunge(user)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token")
+    return user
 
 
 async def get_current_identity(
-    request: Request,
-    api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
+    user: Annotated[User, Depends(get_authenticated_user)],
 ) -> TenantIdentity:
-    if not api_key:
-        logger.warning("auth.failed reason=missing_key")
-        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required")
-
-    session_factory = getattr(request.app.state, "session_factory", None)
-    if session_factory is None:
-        logger.error("auth.unavailable reason=database_not_initialized")
-        raise HTTPException(status_code=503, detail="Authentication is temporarily unavailable")
-
-    with session_factory() as session:
-        identity_row = session.execute(
-            select(APIKey.tenant_id, APIKey.role).where(
-                APIKey.key_hash == hash_api_key(api_key)
-            )
-        ).one_or_none()
-
-    if identity_row is None:
-        logger.warning("auth.failed reason=unknown_key")
-        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required")
-
-    tenant_id, role = identity_row
-    logger.info("auth.ok tenant=%s role=%s", tenant_id, role)
-    return tenant_id, role
+    if user.must_change_password:
+        raise HTTPException(status_code=403, detail="Change your temporary password before continuing")
+    return user.tenant_id, user.role
 
 
 async def require_admin(
     identity: Annotated[TenantIdentity, Depends(get_current_identity)],
 ) -> TenantIdentity:
     if identity[1] != "admin":
-        logger.warning("auth.denied tenant=%s role=%s required=admin", *identity)
         raise HTTPException(status_code=403, detail="Admin role required")
     return identity

@@ -15,15 +15,34 @@ function withNgrokHeader(headers: Headers): Headers {
   }
   return headers
 }
-let apiKey = localStorage.getItem('runbookcopilot.apiKey') || ''
+export interface AuthUser { id: string; full_name: string; email: string; tenant_id: string; role: 'admin' | 'member'; must_change_password: boolean }
+const storedSession = (() => { try { return JSON.parse(localStorage.getItem('runbookcopilot.session') || 'null') as { token: string; expiresAt: number; user: AuthUser } | null } catch { return null } })()
+let accessToken = storedSession && storedSession.expiresAt > Date.now() ? storedSession.token : ''
+let currentUser = accessToken ? storedSession?.user || null : null
 
 export const auth = {
-  get key() { return apiKey },
-  setKey(value: string) {
-    apiKey = value.trim()
-    if (apiKey) localStorage.setItem('runbookcopilot.apiKey', apiKey)
-    else localStorage.removeItem('runbookcopilot.apiKey')
+  get token() { return accessToken },
+  get user() { return currentUser },
+  setToken(value: string, expiresAt: number, user: AuthUser | null = null) {
+    accessToken = value
+    currentUser = value ? user : null
+    if (value) localStorage.setItem('runbookcopilot.session', JSON.stringify({ token: value, expiresAt, user }))
+    else localStorage.removeItem('runbookcopilot.session')
   },
+  async signIn(email: string, password: string) { return authRequest('/auth/signin', { email, password }) },
+  async signUp(fullName: string, email: string, password: string) { return authRequest('/auth/signup', { full_name: fullName, email, password }) },
+  async createMember(fullName: string, email: string, password: string) { return request<{ id: string; email: string; role: 'member' }>('/auth/members', { method: 'POST', body: JSON.stringify({ full_name: fullName, email, password }) }) },
+  async changePassword(currentPassword: string, newPassword: string) { return request<{ status: string }>('/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }) }) },
+}
+
+export interface AuthResponse { access_token: string; token_type: 'bearer'; expires_at: string; user: AuthUser }
+async function authRequest(path: string, body: object): Promise<AuthResponse> {
+  const headers = withNgrokHeader(new Headers({ 'Content-Type': 'application/json' }))
+  const response = await fetch(`${baseUrl}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+  const result = await response.json() as AuthResponse & { detail?: string }
+  if (!response.ok) throw new ApiError(result.detail || `Request failed (${response.status})`, response.status)
+  auth.setToken(result.access_token, Date.parse(result.expires_at), result.user)
+  return result
 }
 
 export class ApiError extends Error {
@@ -35,7 +54,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers =  withNgrokHeader(new Headers(init.headers))
-  if (apiKey) headers.set('X-API-Key', apiKey)
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
 
   let response: Response
@@ -47,7 +66,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) {
-      auth.setKey('')
+      auth.setToken('', 0)
       window.dispatchEvent(new Event('auth-expired'))
     }
     let message = `Request failed (${response.status})`
@@ -81,7 +100,7 @@ export async function streamChat(
   signal: AbortSignal,
 ) {
   const headers = withNgrokHeader(new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }))
-  if (apiKey) headers.set('X-API-Key', apiKey)
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   let response: Response
   try {
     response = await fetch(`${baseUrl}/chat/stream`, {
@@ -97,7 +116,7 @@ export async function streamChat(
 
   if (!response.ok) {
     if (response.status === 401) {
-      auth.setKey('')
+      auth.setToken('', 0)
       window.dispatchEvent(new Event('auth-expired'))
     }
     let message = `Request failed (${response.status})`

@@ -6,6 +6,7 @@ import { KnowledgeBasePage } from './pages/KnowledgeBasePage'
 import { LoginPage } from './pages/LoginPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { useAuth } from './hooks/useAuth'
 import { useChat } from './hooks/useChat'
 import { useDocuments } from './hooks/useDocuments'
@@ -57,7 +58,11 @@ export default function App() {
   }
 
   if (!authState.authenticated) {
-    return <LoginPage keyValue={authState.key} setKey={authState.setKey} onSubmit={authState.signIn} error={authState.error} />
+    return <LoginPage onSubmit={authState.signIn} error={authState.error} />
+  }
+
+  if (authState.mustChangePassword) {
+    return <ChangePasswordPage error={authState.error} onSubmit={authState.changePassword} />
   }
 
   return <AppLayout
@@ -76,7 +81,7 @@ export default function App() {
     {page === 'Knowledge base' && <KnowledgeBasePage documents={documentsState.filteredDocuments} total={documentsState.documents.length} filter={documentsState.filter} loading={documentsState.loading} uploading={documentsState.uploading} setFilter={documentsState.setFilter} onUpload={() => fileInputRef.current?.click()} onDrop={uploadFromDrop} onDelete={(document: DocumentSummary) => void documentsState.remove(document)} onRefresh={() => void documentsState.refresh()} />}
     {page === 'AI assistant' && <AssistantPage messages={chatState.messages} question={chatState.question} sending={chatState.sending} scrollRef={chatState.scrollRef} conversations={chatState.conversations} historyLoading={chatState.historyLoading} activeSessionId={chatState.sessionId} setQuestion={chatState.setQuestion} onSubmit={chatState.send} onKey={chatState.onComposerKey} onSource={source => { documentsState.setFilter(source); setPage('Knowledge base') }} onNew={chatState.startNewConversation} onOpenConversation={chatState.openConversation} />}
     {page === 'Analytics' && <AnalyticsPage />}
-    {page === 'Settings' && <SettingsPage onSignOut={signOut} />}
+    {page === 'Settings' && <SettingsPage onSignOut={signOut} canManageMembers={authState.user?.role === 'admin'} />}
     <input ref={fileInputRef} className="sr-only" type="file" accept=".md,text/markdown" onChange={event => event.target.files && void upload(event.target.files)} aria-label="Choose a Markdown document" />
   </AppLayout>
 }
