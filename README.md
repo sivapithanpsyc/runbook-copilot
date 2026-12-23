@@ -202,4 +202,4 @@ JWT or OAuth login, DB migrations, row-level security, audit logs, document vers
 
 ## License
 
-Add a `LICENSE` file (e.g. MIT) before publishing.
+Copyright (C) 2026 Parthasarathi S (Sivapithan) and Shaik Tanveer Lohare
