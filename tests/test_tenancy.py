@@ -1,188 +1,86 @@
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import jwt
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
-from app.api.dependencies import TenantIdentity, get_current_identity, require_admin
-from app.api.routes.chat import router as chat_router
-from app.api.routes.documents import router as documents_router
-from app.db.models import APIKey
-from app.db.session import hash_api_key, initialize_database
-from app.services.retrieval import SearchHit
+from app.api.dependencies import TenantIdentity, get_current_identity
+from app.api.routes.auth import router as auth_router
+from app.db.models import User
+from app.db.session import initialize_database
 
-
-KEYS = [
-    ("acme-admin-test-key-001", "acme", "admin"),
-    ("acme-member-test-key-001", "acme", "member"),
-    ("globex-admin-test-key-001", "globex", "admin"),
-    ("globex-member-test-key-001", "globex", "member"),
-]
-
-
-class FakeEmbeddingService:
-    def embed_texts(self, texts):
-        return [[0.0, 1.0, 0.0, 0.0] for _ in texts]
-
-
-class TenantAwareRetrieval:
-    min_score = 0.5
-
-    def __init__(self):
-        self.documents = {}
-        self.search_calls = []
-        self.delete_calls = []
-
-    def upsert_chunks(self, chunks, vectors, *, tenant_id, document_id):
-        self.documents[document_id] = (tenant_id, chunks)
-        return len(chunks)
-
-    def search(self, question, *, tenant_id):
-        self.search_calls.append((question, tenant_id))
-        for document_id, (owner, chunks) in self.documents.items():
-            if owner == tenant_id and chunks:
-                return [
-                    SearchHit(
-                        point_id=f"{document_id}:0",
-                        score=0.9,
-                        tenant_id=owner,
-                        document_id=document_id,
-                        chunk_index=chunks[0].chunk_index,
-                        source_name=chunks[0].source_name,
-                        header_path=chunks[0].header_path,
-                        text=chunks[0].text,
-                    )
-                ]
-        return []
-
-    def delete_document(self, document_id, *, tenant_id):
-        self.delete_calls.append((document_id, tenant_id))
-        owned = self.documents.get(document_id)
-        if owned is None or owned[0] != tenant_id:
-            return 0
-        del self.documents[document_id]
-        return len(owned[1])
-
-
-class FakeAnswerCache:
-    async def invalidate_tenant(self, tenant_id, reason):
-        return None
+SECRET = "unit-test-secret-that-is-at-least-32-characters"
 
 
 def make_client():
     app = FastAPI()
-    app.include_router(documents_router)
-    app.include_router(chat_router)
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    app.state.db_engine = engine
-    app.state.session_factory = initialize_database(engine, KEYS)
-    app.state.settings = SimpleNamespace(
-        max_upload_bytes=1024,
-        chunk_size=128,
-        chunk_overlap=16,
-        llm_model="groq/test-model",
-        llm_timeout_seconds=5.0,
-    )
-    app.state.embedding_service = FakeEmbeddingService()
-    app.state.retrieval_service = TenantAwareRetrieval()
-    app.state.answer_cache = FakeAnswerCache()
+    app.include_router(auth_router)
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    app.state.session_factory = initialize_database(engine)
+    app.state.settings = SimpleNamespace(jwt_secret=SimpleNamespace(get_secret_value=lambda: SECRET), jwt_expire_minutes=60)
 
-    @app.get("/test/identity")
-    async def identity(value: TenantIdentity = Depends(get_current_identity)):
-        return {"tenant_id": value[0], "role": value[1]}
-
-    @app.get("/test/admin")
-    async def admin(value: TenantIdentity = Depends(require_admin)):
-        return {"tenant_id": value[0], "role": value[1]}
+    @app.get("/protected")
+    async def protected(identity: TenantIdentity = Depends(get_current_identity)):
+        return {"tenant_id": identity[0], "role": identity[1]}
 
     return TestClient(app), app
 
 
-def test_api_keys_are_seeded_as_hashes_and_authentication_returns_identity():
+def test_signup_signin_duplicates_invalid_credentials_and_protected_jwt():
+    client, _ = make_client()
+    details = {"full_name": "Ada Lovelace", "email": "Ada@example.com", "password": "correct-horse-1"}
+    signup = client.post("/auth/signup", json=details)
+    assert signup.status_code == 201
+    data = signup.json()
+    assert data["user"]["id"]
+    assert data["user"]["tenant_id"]
+    assert data["token_type"] == "bearer"
+    assert client.post("/auth/signup", json=details).status_code == 409
+    assert client.post("/auth/signin", json={"email": "ada@example.com", "password": "wrong-password"}).status_code == 401
+    signed_in = client.post("/auth/signin", json={"email": "ADA@example.com", "password": details["password"]})
+    assert signed_in.status_code == 200
+    assert client.get("/protected").status_code == 401
+    headers = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+    assert client.get("/protected", headers=headers).json() == {"tenant_id": data["user"]["tenant_id"], "role": "admin"}
+    assert client.get("/protected", headers={"Authorization": "Bearer invalid"}).status_code == 401
+
+
+def test_expired_jwt_is_rejected():
     client, app = make_client()
+    user = client.post("/auth/signup", json={"full_name": "Test User", "email": "test@example.com", "password": "password-123"}).json()["user"]
+    expired = jwt.encode({"sub": user["id"], "exp": datetime.now(timezone.utc) - timedelta(seconds=1)}, SECRET, algorithm="HS256")
+    assert client.get("/protected", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
+
+
+def test_password_is_hashed_in_database():
+    client, app = make_client()
+    password = "password-123"
+    client.post("/auth/signup", json={"full_name": "Test User", "email": "test@example.com", "password": password})
     with app.state.session_factory() as session:
-        stored_hashes = set(session.scalars(select(APIKey.key_hash)).all())
-
-    assert stored_hashes == {hash_api_key(api_key) for api_key, _, _ in KEYS}
-    assert all(api_key not in stored_hashes for api_key, _, _ in KEYS)
-    assert client.get("/test/identity").status_code == 401
-    assert client.get("/test/identity", headers={"X-API-Key": "unknown-test-key"}).status_code == 401
-    assert client.get(
-        "/test/identity", headers={"X-API-Key": KEYS[1][0]}
-    ).json() == {"tenant_id": "acme", "role": "member"}
-    assert client.get(
-        "/test/admin", headers={"X-API-Key": KEYS[1][0]}
-    ).status_code == 403
-    assert client.get(
-        "/test/admin", headers={"X-API-Key": KEYS[0][0]}
-    ).json() == {"tenant_id": "acme", "role": "admin"}
+        user = session.query(User).filter_by(email="test@example.com").one()
+        assert user.password_hash != password
+        assert user.password_hash.startswith("$2")
 
 
-def test_reseeding_rotates_the_configured_key_and_revokes_the_old_one():
-    client, app = make_client()
-    rotated = [
-        ("acme-admin-rotated-key-001", "acme", "admin"),
-        *KEYS[1:],
-    ]
-    initialize_database(app.state.db_engine, rotated)
+def test_admin_creates_member_in_same_tenant_and_member_must_change_password():
+    client, _ = make_client()
+    admin = client.post("/auth/signup", json={"full_name": "Workspace Admin", "email": "admin@example.com", "password": "admin-password-1"}).json()
+    admin_headers = {"Authorization": f"Bearer {admin['access_token']}"}
+    created = client.post("/auth/members", headers=admin_headers, json={"full_name": "New Member", "email": "member@example.com", "password": "temporary-123"})
+    assert created.status_code == 201
+    assert created.json()["tenant_id"] == admin["user"]["tenant_id"]
+    assert created.json()["role"] == "member"
 
-    assert client.get(
-        "/test/identity", headers={"X-API-Key": KEYS[0][0]}
-    ).status_code == 401
-    assert client.get(
-        "/test/identity", headers={"X-API-Key": rotated[0][0]}
-    ).json() == {"tenant_id": "acme", "role": "admin"}
-
-
-def test_tenants_cannot_list_search_or_delete_each_others_documents(monkeypatch):
-    client, app = make_client()
-
-    async def fake_generate(question, hits, *, model, timeout_seconds):
-        return f"Found it. [{hits[0].source_name}#{hits[0].chunk_index}]"
-
-    monkeypatch.setattr("app.api.routes.chat.generate_answer", fake_generate)
-    acme_admin = {"X-API-Key": KEYS[0][0]}
-    globex_admin = {"X-API-Key": KEYS[2][0]}
-    globex_member = {"X-API-Key": KEYS[3][0]}
-
-    uploaded = client.post(
-        "/documents",
-        headers=acme_admin,
-        files={"file": ("private.md", b"# Private\nAcme-only runbook content.", "text/markdown")},
-    )
-    assert uploaded.status_code == 201
-    document_id = uploaded.json()["document_id"]
-
-    assert client.get("/documents", headers=globex_admin).json() == []
-    assert client.delete(f"/documents/{document_id}", headers=globex_admin).status_code == 404
-    assert app.state.retrieval_service.delete_calls == []
-
-    acme_answer = client.post(
-        "/chat", headers={"X-API-Key": KEYS[1][0]}, json={"question": "private runbook?"}
-    )
-    globex_answer = client.post(
-        "/chat", headers=globex_member, json={"question": "private runbook?"}
-    )
-    assert acme_answer.status_code == 200
-    assert acme_answer.json()["answer"].startswith("Found it.")
-    assert globex_answer.status_code == 200
-    assert globex_answer.json() == {"answer": "I don't know"}
-    assert app.state.retrieval_service.search_calls == [
-        ("private runbook?", "acme"),
-        ("private runbook?", "globex"),
-    ]
-
-    assert client.post(
-        "/documents",
-        headers=globex_member,
-        files={"file": ("member.md", b"# Member\nNot allowed.", "text/markdown")},
-    ).status_code == 403
-    deleted = client.delete(f"/documents/{document_id}", headers=acme_admin)
-    assert deleted.status_code == 200
-    assert app.state.retrieval_service.delete_calls == [(document_id, "acme")]
-
+    member = client.post("/auth/signin", json={"email": "member@example.com", "password": "temporary-123"}).json()
+    assert member["user"]["must_change_password"] is True
+    member_headers = {"Authorization": f"Bearer {member['access_token']}"}
+    assert client.get("/protected", headers=member_headers).status_code == 403
+    assert client.post("/auth/members", headers=member_headers, json={"full_name": "Another", "email": "another@example.com", "password": "temporary-123"}).status_code == 403
+    changed = client.post("/auth/change-password", headers=member_headers, json={"current_password": "temporary-123", "new_password": "private-password-2"})
+    assert changed.status_code == 200
+    member = client.post("/auth/signin", json={"email": "member@example.com", "password": "private-password-2"}).json()
+    assert member["user"]["must_change_password"] is False
+    assert client.get("/protected", headers={"Authorization": f"Bearer {member['access_token']}"}).json() == {"tenant_id": admin["user"]["tenant_id"], "role": "member"}

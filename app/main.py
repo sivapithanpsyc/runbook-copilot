@@ -14,6 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.routes.documents import router as documents_router
 from app.api.routes.chat import router as chat_router
+from app.api.routes.auth import router as auth_router
 from app.config import get_settings
 from app.db.session import initialize_database, make_engine
 from app.logging_config import configure_logging, request_id_var
@@ -80,15 +81,7 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     database_engine = make_engine(settings.database_url)
     app.state.db_engine = database_engine
-    app.state.session_factory = initialize_database(
-        database_engine,
-        [
-            (settings.acme_admin_api_key.get_secret_value(), "acme", "admin"),
-            (settings.acme_member_api_key.get_secret_value(), "acme", "member"),
-            (settings.globex_admin_api_key.get_secret_value(), "globex", "admin"),
-            (settings.globex_member_api_key.get_secret_value(), "globex", "member"),
-        ],
-    )
+    app.state.session_factory = initialize_database(database_engine)
     logger.info(
         "app.startup env=%s llm_model=%s embedding_model=%s dim=%d "
         "top_k=%d min_score=%.4f database_url=%s qdrant_url=%s redis_url=%s",
@@ -139,11 +132,12 @@ app.add_middleware(
     allow_origins=get_settings().cors_origins,
     allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["Authorization", "Content-Type", "X-API-Key", "ngrok-skip-browser-warning"],
+    allow_headers=["Authorization", "Content-Type", "ngrok-skip-browser-warning"],
 )
 app.add_middleware(RequestLoggingMiddleware)
 app.include_router(documents_router)
 app.include_router(chat_router)
+app.include_router(auth_router)
 
 
 @app.get("/health")

@@ -1,8 +1,10 @@
-"""SQLAlchemy models for tenants, API keys, and indexed documents."""
+"""SQLAlchemy models for users, tenants, and indexed documents."""
 
 from datetime import datetime
+from uuid import UUID
 from sqlalchemy import (
     CheckConstraint,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -26,13 +28,15 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
-class APIKey(Base):
-    __tablename__ = "api_keys"
-    __table_args__ = (
-        CheckConstraint("role IN ('admin', 'member')", name="ck_api_keys_role"),
-    )
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IN ('admin', 'member')", name="ck_users_role"),)
 
-    key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     tenant_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
     )

@@ -47,10 +47,8 @@ class Settings(ChunkingSettings):
     redis_url: str = "redis://localhost:6379/0"
     cache_ttl_seconds: Annotated[int, Field(gt=0)] = 3600
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576
-    acme_admin_api_key: SecretStr = SecretStr("dev-only-acme-admin-key-change-me")
-    acme_member_api_key: SecretStr = SecretStr("dev-only-acme-member-key-change-me")
-    globex_admin_api_key: SecretStr = SecretStr("dev-only-globex-admin-key-change-me")
-    globex_member_api_key: SecretStr = SecretStr("dev-only-globex-member-key-change-me")
+    jwt_secret: Annotated[SecretStr, Field(min_length=32)] = SecretStr("development-only-change-this-jwt-secret")
+    jwt_expire_minutes: Annotated[int, Field(gt=0)] = 60
 
     cors_origins: list[str] = [
         "http://localhost:5173",
@@ -59,21 +57,9 @@ class Settings(ChunkingSettings):
     ]
 
     @model_validator(mode="after")
-    def validate_api_keys(self):
-        values = [
-            self.acme_admin_api_key.get_secret_value(),
-            self.acme_member_api_key.get_secret_value(),
-            self.globex_admin_api_key.get_secret_value(),
-            self.globex_member_api_key.get_secret_value(),
-        ]
-        if any(len(value) < 16 for value in values):
-            raise ValueError("Each tenant API key must be at least 16 characters")
-        if len(set(values)) != len(values):
-            raise ValueError("Tenant API keys must all be different")
-        if self.app_env.casefold() in {"production", "prod"} and any(
-            value.startswith("dev-only-") for value in values
-        ):
-            raise ValueError("Production requires custom tenant API keys")
+    def validate_jwt_secret(self):
+        if self.app_env.casefold() in {"production", "prod"} and self.jwt_secret.get_secret_value().startswith("development-only-"):
+            raise ValueError("Production requires a custom JWT_SECRET")
         return self
 
 
