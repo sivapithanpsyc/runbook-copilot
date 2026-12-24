@@ -98,6 +98,7 @@ export async function streamChat(
   sessionId: string | undefined,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
+  documentIds?: string[],
 ) {
   const headers = withNgrokHeader(new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }))
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
@@ -106,7 +107,7 @@ export async function streamChat(
     response = await fetch(`${baseUrl}/chat/stream`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ question, ...(sessionId ? { session_id: sessionId } : {}) }),
+      body: JSON.stringify({ question, ...(sessionId ? { session_id: sessionId } : {}), document_ids: documentIds?.length ? documentIds : undefined }),
       signal,
     })
   } catch {
