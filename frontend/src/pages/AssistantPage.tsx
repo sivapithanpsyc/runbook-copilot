@@ -3,9 +3,7 @@ import type { FormEvent, KeyboardEvent, RefObject } from 'react'
 import { Clock3, LoaderCircle, Plus } from 'lucide-react'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatWelcome, MessageList } from '../components/chat/MessageList'
-import { useDocuments } from '../hooks/useDocuments'
-import type { ChatMessage } from '../types/api'
-import type { ConversationSummary } from '../types/api'
+import type { ChatMessage, ConversationSummary, DocumentSummary } from '../types/api'
 
 interface AssistantPageProps {
   messages: ChatMessage[]
@@ -14,6 +12,7 @@ interface AssistantPageProps {
   conversations: ConversationSummary[]
   historyLoading: boolean
   activeSessionId?: string
+  documents?: DocumentSummary[]
   scrollRef: RefObject<HTMLDivElement | null>
   setQuestion: (question: string) => void
   onSubmit: (event?: FormEvent, documentIds?: string[]) => void
@@ -23,9 +22,8 @@ interface AssistantPageProps {
   onOpenConversation: (id: string) => void
 }
 
-export function AssistantPage({ messages, question, sending, scrollRef, conversations, historyLoading, activeSessionId, setQuestion, onSubmit, onKey, onSource, onNew, onOpenConversation }: AssistantPageProps) {
+export function AssistantPage({ messages, question, sending, scrollRef, conversations, historyLoading, activeSessionId, documents = [], setQuestion, onSubmit, onKey, onSource, onNew, onOpenConversation }: AssistantPageProps) {
   const composerRef = useRef<HTMLFormElement>(null)
-  const { documents } = useDocuments(() => {})
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
 
   function toggleDocument(id: string) {

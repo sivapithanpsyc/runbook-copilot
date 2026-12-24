@@ -1,5 +1,5 @@
-import type { FormEvent, KeyboardEvent } from 'react'
-import { FileText, LoaderCircle, Send, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Check, ChevronDown, FileText, LoaderCircle, Send, Sparkles } from 'lucide-react'
 import type { DocumentSummary } from '../../types/api'
 
 export function ChatComposer({
@@ -23,50 +23,132 @@ export function ChatComposer({
   onToggleDocument?: (id: string) => void
   onClearDocuments?: () => void
 }) {
+  const [open, setOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const scopeLabel =
+    selectedDocumentIds.length === 0
+      ? 'All docs'
+      : selectedDocumentIds.length === 1
+        ? documents.find(d => d.document_id === selectedDocumentIds[0])?.filename ?? '1 doc selected'
+        : `${selectedDocumentIds.length} docs selected`
+
   return <form className="composer-wrap" onSubmit={event => onSubmit(event)}><div className="composer">
     {documents.length > 0 && onToggleDocument && (
-      <div className="composer-docs" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '0 0 8px 0', alignItems: 'center' }}>
-        <span style={{ fontSize: '12px', opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-          <FileText size={12} /> Scope:
-        </span>
+      <div ref={dropdownRef} style={{ position: 'relative', display: 'inline-block', marginBottom: '6px' }}>
         <button
           type="button"
-          onClick={onClearDocuments}
+          onClick={() => setOpen(prev => !prev)}
           disabled={sending}
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
             fontSize: '12px',
-            padding: '2px 8px',
-            borderRadius: '999px',
-            border: '1px solid currentColor',
-            opacity: selectedDocumentIds.length === 0 ? 1 : 0.6,
-            fontWeight: selectedDocumentIds.length === 0 ? 600 : 400,
+            fontWeight: 500,
+            padding: '4px 10px',
+            borderRadius: '8px',
+            border: selectedDocumentIds.length > 0 ? '1px solid #6366f1' : '1px solid #e2e8f0',
+            background: selectedDocumentIds.length > 0 ? '#eef2ff' : '#f8fafc',
+            color: selectedDocumentIds.length > 0 ? '#4f46e5' : '#475569',
             cursor: 'pointer',
           }}
         >
-          All docs
+          <FileText size={13} />
+          <span>Scope: {scopeLabel}</span>
+          <ChevronDown size={13} style={{ opacity: 0.7 }} />
         </button>
-        {documents.map(doc => {
-          const active = selectedDocumentIds.includes(doc.document_id)
-          return (
+
+        {open && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 'calc(100% + 6px)',
+              left: 0,
+              minWidth: '260px',
+              maxWidth: '340px',
+              maxHeight: '240px',
+              overflowY: 'auto',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: '10px',
+              boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08)',
+              padding: '6px',
+              zIndex: 50,
+            }}
+          >
             <button
-              key={doc.document_id}
               type="button"
-              onClick={() => onToggleDocument(doc.document_id)}
-              disabled={sending}
+              onClick={() => {
+                onClearDocuments?.()
+                setOpen(false)
+              }}
               style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                padding: '6px 8px',
+                borderRadius: '6px',
+                border: 'none',
+                background: selectedDocumentIds.length === 0 ? '#eef2ff' : 'transparent',
+                color: selectedDocumentIds.length === 0 ? '#4f46e5' : '#0f172a',
                 fontSize: '12px',
-                padding: '2px 8px',
-                borderRadius: '999px',
-                border: '1px solid currentColor',
-                opacity: active ? 1 : 0.6,
-                fontWeight: active ? 600 : 400,
+                fontWeight: selectedDocumentIds.length === 0 ? 600 : 500,
                 cursor: 'pointer',
+                textAlign: 'left',
               }}
             >
-              {doc.filename}
+              <span>All docs</span>
+              {selectedDocumentIds.length === 0 && <Check size={13} />}
             </button>
-          )
-        })}
+
+            <div style={{ height: '1px', background: '#f1f5f9', margin: '4px 0' }} />
+
+            {documents.map(doc => {
+              const active = selectedDocumentIds.includes(doc.document_id)
+              return (
+                <button
+                  key={doc.document_id}
+                  type="button"
+                  onClick={() => onToggleDocument(doc.document_id)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '6px 8px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: active ? '#eef2ff' : 'transparent',
+                    color: active ? '#4f46e5' : '#334155',
+                    fontSize: '12px',
+                    fontWeight: active ? 600 : 400,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {doc.filename}
+                  </span>
+                  {active && <Check size={13} style={{ flexShrink: 0 }} />}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
     )}
     <textarea aria-label="Ask a question" placeholder="Ask anything about your runbooks..." value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={onKey} rows={1} disabled={sending} />
