@@ -7,6 +7,7 @@ class ChatState(TypedDict, total=False):
     question: str
     tenant_id: str
     session_id: str
+    document_ids: list[str] | None
     history: list[dict[str, str]]
     chunks: list[SearchHit]
     top_score: float | None

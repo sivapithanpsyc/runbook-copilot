@@ -39,6 +39,7 @@ def _sse(event: str, payload: dict[str, str]) -> str:
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, min_length=1, max_length=64)
+    document_ids: list[str] | None = Field(default=None)
 
     @field_validator("question")
     @classmethod
@@ -115,6 +116,7 @@ async def chat(
         retrieval.search,
         body.question,
         tenant_id=identity[0],
+        document_ids=body.document_ids,
     )
 
     top_score = hits[0].score if hits else None
@@ -219,6 +221,7 @@ async def chat_stream(
                 "tenant_id": identity[0],
                 "session_id": session_id,
                 "history": history,
+                "document_ids": body.document_ids
             }
             try:
                 async for mode, chunk in request.app.state.chat_graph.astream(

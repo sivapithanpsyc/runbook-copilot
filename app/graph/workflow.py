@@ -51,6 +51,7 @@ def make_retrieve_node(retrieval_service, top_k: int):
             retrieval_service=retrieval_service,
             tenant_id=state["tenant_id"],
             top_k=top_k,
+            document_ids=state.get("document_ids"),
         )
         documents = await run_in_threadpool(
             retriever.invoke,
