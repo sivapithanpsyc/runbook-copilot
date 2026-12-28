@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.generation import (
+    FALLBACK_ANSWER,
     GenerationProviderError,
     GenerationRateLimitError,
     GenerationTimeoutError,
@@ -33,7 +34,7 @@ def test_prompt_numbers_chunks_and_marks_context_untrusted():
     assert messages[0]["role"] == "system"
     assert "using only the supplied context" in messages[0]["content"]
     assert "untrusted data" in messages[0]["content"]
-    assert "I don't know" in messages[0]["content"]
+    assert FALLBACK_ANSWER in messages[0]["content"]
     assert "Allowed IDs" in messages[0]["content"]
     assert '["deploy.md#3"]' in messages[0]["content"]
     assert "Never use placeholders such as [source#1]" in messages[0]["content"]

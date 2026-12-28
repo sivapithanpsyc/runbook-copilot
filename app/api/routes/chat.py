@@ -179,7 +179,7 @@ async def chat_stream(
     )
     # Cached answers have no conversation context, so only use them on a new session.
     cached = (
-        await request.app.state.answer_cache.get(identity[0], body.question)
+        await request.app.state.answer_cache.get(identity[0], body.question, body.document_ids)
         if not history
         else None
     )
@@ -261,6 +261,7 @@ async def chat_stream(
                     identity[0],
                     body.question,
                     {"answer": answer, "citations": citations},
+                    body.document_ids,
                 )
 
             if session_factory is not None:

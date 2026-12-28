@@ -13,8 +13,8 @@ class AnswerCache:
         self.client = client
         self.ttl_seconds = ttl_seconds
 
-    async def get(self, tenant_id: str, question: str) -> dict | None:
-        key = make_cache_key(tenant_id, question)
+    async def get(self, tenant_id: str, question: str, document_ids: list[str] | None = None) -> dict | None:
+        key = make_cache_key(tenant_id, question, document_ids)
         try:
             raw = await self.client.get(key)
         except RedisError as exc:
@@ -26,9 +26,9 @@ class AnswerCache:
         return json.loads(raw) if raw is not None else None
 
     async def set(
-        self, tenant_id: str, question: str, value: dict
+        self, tenant_id: str, question: str, value: dict, document_ids: list[str] | None = None
     ) -> None:
-        key = make_cache_key(tenant_id, question)
+        key = make_cache_key(tenant_id, question, document_ids)
         encoded = json.dumps(value)
         try:
             await self.client.set(key, encoded, ex=self.ttl_seconds)
@@ -64,11 +64,12 @@ def normalize_question(question: str) -> str:
     return " ".join(question.lower().split())
 
 
-def make_cache_key(tenant_id: str, question: str) -> str:
-    """Build a stable, tenant-scoped Redis key."""
+def make_cache_key(tenant_id: str, question: str, document_ids: list[str] | None = None) -> str:
+    """Build a stable, tenant- and scope-specific Redis key."""
+    scope = ",".join(sorted(set(document_ids or [])))
     normalized = normalize_question(question)
     digest = hashlib.sha256(
-        f"{tenant_id}:{normalized}".encode("utf-8")
+        f"{tenant_id}:{scope}:{normalized}".encode("utf-8")
     ).hexdigest()[:16]
     return f"cache:{tenant_id}:{digest}"
 

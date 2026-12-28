@@ -61,3 +61,9 @@ async def test_cache_miss_round_trip_ttl_tenant_isolation_and_invalidation():
 
     assert await cache.get("acme", question) is None
     assert await cache.get("globex", question) == cached_value
+
+
+def test_cache_key_respects_scope():
+    assert make_cache_key("t", "q", ["a"]) != make_cache_key("t", "q", ["b"])
+    assert make_cache_key("t", "q", ["a", "b"]) == make_cache_key("t", "q", ["b", "a"])
+    assert make_cache_key("t", "q", None) == make_cache_key("t", "q", [])
