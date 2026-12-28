@@ -43,16 +43,19 @@ class TenantQdrantRetriever(BaseRetriever):
     retrieval_service: Any = Field(exclude=True)
     tenant_id: str = Field(min_length=1)
     top_k: int = Field(gt=0)
+    document_ids: list[str] | None = None
 
     def _get_relevant_documents(self, query: str, *, run_manager) -> list[Document]:
         search_parameters = inspect.signature(self.retrieval_service.search).parameters
-        accepts_top_k = "top_k" in search_parameters or any(
+        accepts_kwargs = any(
             parameter.kind is inspect.Parameter.VAR_KEYWORD
             for parameter in search_parameters.values()
         )
-        search_kwargs = {"tenant_id": self.tenant_id}
-        if accepts_top_k:
+        search_kwargs: dict[str, Any] = {"tenant_id": self.tenant_id}
+        if "top_k" in search_parameters or accepts_kwargs:
             search_kwargs["top_k"] = self.top_k
+        if self.document_ids and ("document_ids" in search_parameters or accepts_kwargs):
+            search_kwargs["document_ids"] = self.document_ids
 
         hits: list[SearchHit] = self.retrieval_service.search(query, **search_kwargs)
         return [
@@ -271,6 +274,7 @@ class RetrievalService:
         *,
         tenant_id: str,
         top_k: int | None = None,
+        document_ids: list[str] | None = None,
     ) -> list[SearchHit]:
         """Embed a question and return its best matching chunks for one tenant."""
 
@@ -291,19 +295,26 @@ class RetrievalService:
                 f"expected {self.vector_size}"
             )
 
+        must_conditions: list[models.Condition] = [
+            models.FieldCondition(
+                key="tenant_id",
+                match=models.MatchValue(value=tenant_id),
+            )
+        ]
+        if document_ids:
+            must_conditions.append(
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchAny(any=document_ids),
+                )
+            )
+
         qdrant_started = time.perf_counter()
         try:
             response = self._client.query_points(
                 collection_name=self.collection_name,
                 query=query_vector,
-                query_filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="tenant_id",
-                            match=models.MatchValue(value=tenant_id),
-                        )
-                    ]
-                ),
+                query_filter=models.Filter(must=must_conditions),
                 limit=limit,
                 with_payload=True,
                 with_vectors=False,
