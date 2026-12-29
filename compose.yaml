@@ -39,7 +39,17 @@ services:
     image: jaegertracing/jaeger:2.22.0
     ports:
       - "16686:16686"   # web UI
-      - "4318:4318"     # receives traces from your app    
+      - "4318:4318"     # receives traces from your app  
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-otlp-receiver"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro  
 
 volumes:
   postgres_data:
