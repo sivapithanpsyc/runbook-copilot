@@ -35,7 +35,14 @@ services:
       timeout: 3s
       retries: 10
 
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0
+    ports:
+      - "16686:16686"   # web UI
+      - "4318:4318"     # receives traces from your app    
+
 volumes:
   postgres_data:
   qdrant_data:
   redis_data:
+  jaeger_data:

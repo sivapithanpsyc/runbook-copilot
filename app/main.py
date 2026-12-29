@@ -21,6 +21,7 @@ from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
 from app.services.retrieval import get_retrieval_service
 from app.services.cache import AnswerCache
+from app.telemetry import setup_telemetry
 
 logger = logging.getLogger("runbookcopilot")
 
@@ -138,6 +139,7 @@ app.add_middleware(RequestLoggingMiddleware)
 app.include_router(documents_router)
 app.include_router(chat_router)
 app.include_router(auth_router)
+setup_telemetry(app)
 
 
 @app.get("/health")
