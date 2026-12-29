@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from app.graph.workflow import build_chat_graph
 from fastapi.middleware.cors import CORSMiddleware
-
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 
 from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -81,6 +81,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     app.state.settings = settings
     database_engine = make_engine(settings.database_url)
+    SQLAlchemyInstrumentor().instrument(engine=database_engine)
     app.state.db_engine = database_engine
     app.state.session_factory = initialize_database(database_engine)
     logger.info(

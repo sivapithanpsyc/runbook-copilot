@@ -5,6 +5,7 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.instrumentation.redis import RedisInstrumentor
 
 
 def setup_telemetry(app: FastAPI) -> None:
@@ -18,3 +19,4 @@ def setup_telemetry(app: FastAPI) -> None:
         excluded_urls="health",
         exclude_spans=["receive", "send"],
     )
+    RedisInstrumentor().instrument()
