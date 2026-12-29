@@ -55,7 +55,7 @@ export function useChat(setError: (error: string) => void, authenticated: boolea
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
-  async function send(event?: FormEvent) {
+  async function send(event?: FormEvent, documentIds?: string[]) {
     event?.preventDefault()
     const text = question.trim()
     if (!text || sending) return
@@ -67,7 +67,7 @@ export function useChat(setError: (error: string) => void, authenticated: boolea
     setLastQuery(new Date())
     setMessages(current => [...current, { role: 'user', content: text }, { role: 'assistant', content: '', citations: [], pending: true }])
     try {
-      await streamChat(text, sessionIdRef.current, handleStreamEvent, controller.signal)
+      await streamChat(text, sessionIdRef.current, handleStreamEvent, controller.signal, documentIds)
       void refreshConversations()
     } catch (error) {
       finishAssistantMessage()

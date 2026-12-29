@@ -25,8 +25,9 @@ from app.services.retrieval import SearchHit
 
 logger = logging.getLogger("runbookcopilot")
 FALLBACK_ANSWER = (
-    "I couldn't find an answer in the available runbooks. "
-    "Try rephrasing your question or ask about a documented procedure."
+     "I couldn't find an answer in the selected runbooks. "
+    "Try rephrasing your question, or check the Scope selector and set it to "
+    "\"All docs\" if you're unsure which document contains the answer."
 )
 _DEFAULT_ACOMPLETION = acompletion
 

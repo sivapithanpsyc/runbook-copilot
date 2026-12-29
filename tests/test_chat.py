@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.api.routes.chat import router as chat_router
 from app.api.dependencies import get_current_identity
 from app.services.generation import (
+    FALLBACK_ANSWER,
     GenerationProviderError,
     GenerationRateLimitError,
     GenerationTimeoutError,
@@ -34,7 +35,7 @@ class FakeRetrieval:
         self.hits = hits
         self.search_calls = []
 
-    def search(self, question, *, tenant_id):
+    def search(self, question, *, tenant_id, document_ids=None):
         self.search_calls.append((question, tenant_id))
         return self.hits
 
@@ -83,7 +84,7 @@ def test_chat_falls_back_without_calling_llm_for_no_or_weak_hits(monkeypatch, hi
     response = client.post("/chat", json={"question": "Unrelated question"})
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "I don't know"}
+    assert response.json() == {"answer": FALLBACK_ANSWER}
 
 
 @pytest.mark.parametrize(

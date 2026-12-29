@@ -39,6 +39,7 @@ def _sse(event: str, payload: dict[str, str]) -> str:
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, min_length=1, max_length=64)
+    document_ids: list[str] | None = Field(default=None)
 
     @field_validator("question")
     @classmethod
@@ -115,6 +116,7 @@ async def chat(
         retrieval.search,
         body.question,
         tenant_id=identity[0],
+        document_ids=body.document_ids,
     )
 
     top_score = hits[0].score if hits else None
@@ -177,7 +179,7 @@ async def chat_stream(
     )
     # Cached answers have no conversation context, so only use them on a new session.
     cached = (
-        await request.app.state.answer_cache.get(identity[0], body.question)
+        await request.app.state.answer_cache.get(identity[0], body.question, body.document_ids)
         if not history
         else None
     )
@@ -219,6 +221,7 @@ async def chat_stream(
                 "tenant_id": identity[0],
                 "session_id": session_id,
                 "history": history,
+                "document_ids": body.document_ids
             }
             try:
                 async for mode, chunk in request.app.state.chat_graph.astream(
@@ -258,6 +261,7 @@ async def chat_stream(
                     identity[0],
                     body.question,
                     {"answer": answer, "citations": citations},
+                    body.document_ids,
                 )
 
             if session_factory is not None:

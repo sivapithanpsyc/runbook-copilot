@@ -12,7 +12,7 @@ from app.api.routes.chat import router as chat_router
 from app.api.dependencies import get_current_identity
 from app.graph.workflow import build_chat_graph
 from app.db.models import Base, Message, Tenant
-from app.services.generation import GenerationProviderError
+from app.services.generation import FALLBACK_ANSWER, GenerationProviderError
 from app.services.conversation import save_exchange
 from app.services.retrieval import SearchHit
 
@@ -225,7 +225,7 @@ def test_stream_low_relevance_returns_fallback_without_calling_llm(monkeypatch):
 
     assert response.status_code == 200
     events = parse_sse(response.text)
-    assert events[0] == ("token", {"text": "I don't know"})
+    assert events[0] == ("token", {"text": FALLBACK_ANSWER})
     assert events[1][0] == "done"
     assert events[1][1]["request_id"] == "-"
     assert events[1][1]["session_id"]
@@ -283,10 +283,10 @@ class FakeAnswerCache:
         self.values = {}
         self.set_calls = []
 
-    async def get(self, tenant_id, question):
+    async def get(self, tenant_id, question, document_ids=None):
         return self.values.get((tenant_id, question))
 
-    async def set(self, tenant_id, question, value):
+    async def set(self, tenant_id, question, value, document_ids=None):
         self.set_calls.append((tenant_id, question, value))
         self.values[(tenant_id, question)] = value
 

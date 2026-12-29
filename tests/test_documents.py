@@ -40,10 +40,7 @@ def make_test_client(max_upload_bytes=128):
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    app.state.session_factory = initialize_database(
-        engine,
-        [("test-acme-admin-key", "acme", "admin")],
-    )
+    app.state.session_factory = initialize_database(engine)
     app.state.settings = SimpleNamespace(
         max_upload_bytes=max_upload_bytes,
         chunk_size=64,
