@@ -5,10 +5,11 @@ import time
 from functools import lru_cache
 
 from fastembed import TextEmbedding
+from opentelemetry import trace
 
 
 logger = logging.getLogger("runbookcopilot")
-
+tracer = trace.get_tracer(__name__)
 
 class EmbeddingService:
     """Load one local model and reuse it for documents and queries."""
@@ -32,6 +33,7 @@ class EmbeddingService:
             load_ms,
         )
 
+    @tracer.start_as_current_span("embed.texts")
     def embed_texts(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
         """Embed document chunks in batches and return ordinary Python vectors."""
 
@@ -50,6 +52,7 @@ class EmbeddingService:
         )
         return vectors
 
+    @tracer.start_as_current_span("embed.query")
     def embed_query(self, text: str) -> list[float]:
         """Embed one search question using the same model as document chunks."""
 
