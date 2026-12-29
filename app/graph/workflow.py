@@ -10,6 +10,7 @@ from opentelemetry import trace
 
 from app.graph.state import ChatState
 from app.services.citations import CitationFilter
+from app.metrics import graph_runs, ttft
 from app.services.generation import (
     FALLBACK_ANSWER,
     make_streaming_chain,
@@ -130,6 +131,7 @@ def finalize(state: ChatState) -> dict[str, str]:
     path = paths[decision]
     logger.info("graph.done path=%s", path)
     trace.get_current_span().set_attribute("rag.path", path)
+    graph_runs.add(1, {"path": path})
     return {"path": path}
 
 
@@ -145,9 +147,9 @@ def make_respond_node(settings):
         token_count = 0
         writer = get_stream_writer()
 
-        with tracer.start_as_current_span("llm.chat") as span:      # NEW
-            span.set_attribute("gen_ai.request.model", settings.llm_model)  # NEW
-            started = time.perf_counter()                           # NEW
+        with tracer.start_as_current_span("llm.chat") as span:      
+            span.set_attribute("gen_ai.request.model", settings.llm_model)  
+            started = time.perf_counter()                           
 
             async for raw_text in stream_answer(
                 state["question"],
@@ -159,9 +161,10 @@ def make_respond_node(settings):
             ):
                 if not raw_text:
                     continue
-                if token_count == 0:                                # NEW
-                    ttft_ms = (time.perf_counter() - started) * 1000  # NEW
-                    span.set_attribute("llm.ttft_ms", ttft_ms)      # NEW
+                if token_count == 0:                                
+                    ttft_ms = (time.perf_counter() - started) * 1000
+                    span.set_attribute("llm.ttft_ms", ttft_ms) 
+                    ttft.record(ttft_ms)     
                 token_count += 1
                 text = citation_filter.feed(raw_text)
                 if text:

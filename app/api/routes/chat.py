@@ -13,6 +13,7 @@ from starlette.responses import StreamingResponse
 
 from app.api.dependencies import TenantIdentity, get_current_identity
 from app.logging_config import request_id_var
+from app.metrics import cache_lookups
 from app.services.generation import (
     FALLBACK_ANSWER,
     GenerationProviderError,
@@ -183,6 +184,9 @@ async def chat_stream(
         if not history
         else None
     )
+
+    if not history:
+        cache_lookups.add(1, {"result": "hit" if cached is not None else "miss"})
 
     if cached is not None:
         async def replay_cached_answer():
