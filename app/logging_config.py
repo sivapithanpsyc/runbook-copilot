@@ -33,7 +33,7 @@ def configure_logging() -> logging.Logger:
         handler.addFilter(RequestIdFilter())
         handler.setFormatter(
             logging.Formatter(
-                                fmt="%(asctime)s %(levelname)s %(message)s req_id=%(req_id)s trace_id=%(trace_id)s span_id=%(span_id)s",
+                fmt="%(asctime)s %(levelname)s %(message)s req_id=%(req_id)s trace_id=%(trace_id)s span_id=%(span_id)s",
                 datefmt="%Y-%m-%dT%H:%M:%S",
             )
         )
