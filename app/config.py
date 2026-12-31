@@ -44,6 +44,11 @@ class Settings(ChunkingSettings):
     top_k: Annotated[int, Field(gt=0)] = 5
     min_score: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.5
     llm_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
+    otel_sdk_disabled: bool = False
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str = "https://us.cloud.langfuse.com"
+    langfuse_capture_io: bool = False
     redis_url: str = "redis://localhost:6379/0"
     cache_ttl_seconds: Annotated[int, Field(gt=0)] = 3600
     max_upload_bytes: Annotated[int, Field(gt=0)] = 1_048_576

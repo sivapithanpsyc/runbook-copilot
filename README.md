@@ -105,11 +105,13 @@ runbookcopilot/
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # add GROQ_API_KEY
-docker compose up -d            # postgres, qdrant, redis, jaeger, prometheus
+docker compose up -d            # postgres, qdrant, redis, prometheus
 uvicorn app.main:app --reload   # docs at http://127.0.0.1:8000/docs
 ```
 
-To start only the core data stores without observability (`jaeger`, `prometheus`):
+Configure `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` in `.env` to send OTel traces to Langfuse. Without Langfuse credentials, the app still runs and Prometheus metrics remain available. `LANGFUSE_CAPTURE_IO` defaults to `false`, so prompts and answers are not attached to traces; enable it only for local debugging when you want that text sent to Langfuse.
+
+To start only the core data stores without Prometheus:
 
 ```bash
 docker compose up -d postgres qdrant redis
@@ -139,6 +141,8 @@ REDIS_URL=redis://localhost:6379/0
 MAX_UPLOAD_BYTES=1048576
 LANGFUSE_PUBLIC_KEY=
 LANGFUSE_SECRET_KEY=
+LANGFUSE_BASE_URL=https://us.cloud.langfuse.com
+LANGFUSE_CAPTURE_IO=false
 ```
 
 ## API
@@ -178,7 +182,7 @@ curl -H 'X-API-Key: dev-only-acme-member-key-change-me' \
 - [x] LangGraph: guardrail -> retrieve -> respond, with an "I don't know" branch
 - [x] Conversation history in Postgres (add other memory types only if you need them)
 - [ ] Usage events table and window-function queries
-- [ ] Langfuse tracing (optional)
+- [x] Langfuse tracing through the existing OpenTelemetry provider (optional)
 - [ ] Small eval set: 20 Q&A pairs, measure retrieval hit-rate
 
 ### Phase 3: Gateway and safety (learn: proxying, rate limits, RBAC, injection)

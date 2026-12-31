@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from opentelemetry import trace
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
@@ -27,10 +28,12 @@ from app.services.conversation import (
     load_history,
     save_exchange,
 )
+from app.services.observability import chat_trace_context
 
 
 router = APIRouter()
 logger = logging.getLogger("runbookcopilot")
+tracer = trace.get_tracer(__name__)
 
 
 def _sse(event: str, payload: dict[str, str]) -> str:
@@ -113,12 +116,21 @@ async def chat(
 ) -> ChatResponse:
     retrieval = request.app.state.retrieval_service
     settings = request.app.state.settings
-    hits = await run_in_threadpool(
-        retrieval.search,
-        body.question,
+    with chat_trace_context(
+        settings,
         tenant_id=identity[0],
-        document_ids=body.document_ids,
-    )
+        session_id=body.session_id,
+        request_id=request_id_var.get(),
+        route="chat",
+    ):
+        with tracer.start_as_current_span("rag.retrieve") as span:
+            hits = await run_in_threadpool(
+                retrieval.search,
+                body.question,
+                tenant_id=identity[0],
+                document_ids=body.document_ids,
+            )
+            span.set_attribute("retrieval.hits", len(hits))
 
     top_score = hits[0].score if hits else None
     if top_score is None:
@@ -136,12 +148,24 @@ async def chat(
         return ChatResponse(answer=FALLBACK_ANSWER)
 
     try:
-        answer = await generate_answer(
-            body.question,
-            hits,
-            model=settings.llm_model,
-            timeout_seconds=settings.llm_timeout_seconds,
-        )
+        with chat_trace_context(
+            settings,
+            tenant_id=identity[0],
+            session_id=body.session_id,
+            request_id=request_id_var.get(),
+            route="chat",
+        ):
+            with tracer.start_as_current_span("llm.chat") as span:
+                span.set_attribute("gen_ai.operation.name", "chat")
+                span.set_attribute("gen_ai.provider.name", settings.llm_model.split("/", 1)[0])
+                span.set_attribute("gen_ai.request.model", settings.llm_model)
+                answer = await generate_answer(
+                    body.question,
+                    hits,
+                    model=settings.llm_model,
+                    timeout_seconds=settings.llm_timeout_seconds,
+                    capture_io=getattr(settings, "langfuse_capture_io", False),
+                )
     except GenerationTimeoutError as exc:
         raise HTTPException(
             status_code=504,
@@ -170,6 +194,7 @@ async def chat_stream(
     session_id = body.session_id or uuid4().hex
     request_started = time.perf_counter()
     req_id = request_id_var.get()
+    settings = request.app.state.settings
     session_factory = getattr(request.app.state, "session_factory", None)
     history = (
         await run_in_threadpool(
@@ -179,11 +204,20 @@ async def chat_stream(
         else []
     )
     # Cached answers have no conversation context, so only use them on a new session.
-    cached = (
-        await request.app.state.answer_cache.get(identity[0], body.question, body.document_ids)
-        if not history
-        else None
-    )
+    cached = None
+    if not history:
+        with chat_trace_context(
+            settings,
+            tenant_id=identity[0],
+            session_id=session_id,
+            request_id=req_id,
+            route="chat_stream",
+        ):
+            with tracer.start_as_current_span("cache.lookup") as span:
+                cached = await request.app.state.answer_cache.get(
+                    identity[0], body.question, body.document_ids
+                )
+                span.set_attribute("cache.hit", cached is not None)
 
     if not history:
         cache_lookups.add(1, {"result": "hit" if cached is not None else "miss"})
@@ -228,15 +262,22 @@ async def chat_stream(
                 "document_ids": body.document_ids
             }
             try:
-                async for mode, chunk in request.app.state.chat_graph.astream(
-                    initial_state,
-                    stream_mode=["custom", "values"],
+                with chat_trace_context(
+                    settings,
+                    tenant_id=identity[0],
+                    session_id=session_id,
+                    request_id=req_id,
+                    route="chat_stream",
                 ):
-                    if mode == "custom" and chunk.get("type") == "token":
-                        yield _sse("token", {"text": chunk["text"]})
-                        answer_sent = True
-                    elif mode == "values":
-                        final_state = chunk
+                    async for mode, chunk in request.app.state.chat_graph.astream(
+                        initial_state,
+                        stream_mode=["custom", "values"],
+                    ):
+                        if mode == "custom" and chunk.get("type") == "token":
+                            yield _sse("token", {"text": chunk["text"]})
+                            answer_sent = True
+                        elif mode == "values":
+                            final_state = chunk
             except (
                 GenerationTimeoutError,
                 GenerationRateLimitError,

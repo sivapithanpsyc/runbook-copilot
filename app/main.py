@@ -81,7 +81,8 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     app.state.settings = settings
     database_engine = make_engine(settings.database_url)
-    SQLAlchemyInstrumentor().instrument(engine=database_engine)
+    if not settings.otel_sdk_disabled:
+        SQLAlchemyInstrumentor().instrument(engine=database_engine)
     app.state.db_engine = database_engine
     app.state.session_factory = initialize_database(database_engine)
     logger.info(
@@ -125,6 +126,12 @@ async def lifespan(app: FastAPI):
         get_retrieval_service.cache_clear()
         database_engine.dispose()
         await app.state.redis.aclose()
+        telemetry_runtime = getattr(app.state, "telemetry_runtime", None)
+        if telemetry_runtime is not None:
+            try:
+                telemetry_runtime.shutdown()
+            except Exception as exc:
+                logger.warning("telemetry.shutdown_failed error_type=%s", type(exc).__name__)
         logger.info("app.shutdown")
 
 
@@ -140,7 +147,7 @@ app.add_middleware(RequestLoggingMiddleware)
 app.include_router(documents_router)
 app.include_router(chat_router)
 app.include_router(auth_router)
-setup_telemetry(app)
+app.state.telemetry_runtime = setup_telemetry(app, get_settings())
 
 
 @app.get("/health")
