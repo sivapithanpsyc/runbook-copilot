@@ -61,7 +61,7 @@ Langfuse (optional): traces
 
 Redis, Qdrant, PostgreSQL and NGINX are services. Run them with Docker Compose.
 
-LangChain is used for prompt formatting, the tenant-scoped retriever adapter, and the LCEL streaming response chain. LangGraph continues to control the guardrail, retrieval, relevance, response, and fallback paths. The custom retriever calls the existing Qdrant service; `langchain-qdrant` is not used so `qdrant-client` stays pinned at 1.12.1. See [LANGCHAIN_NOTES.md](LANGCHAIN_NOTES.md) for component locations and version pins.
+LangChain is used for prompt formatting, the tenant-scoped retriever adapter, and the LCEL streaming response chain. LangGraph continues to control the guardrail, retrieval, relevance, response, and fallback paths. The custom retriever calls the existing Qdrant service; `langchain-qdrant` is not used so `qdrant-client` stays pinned at 1.12.1.
 
 ## Concepts and where they live
 
@@ -82,28 +82,31 @@ LangChain is used for prompt formatting, the tenant-scoped retriever adapter, an
 ## Project structure
 
 ```text
-runbookcopilot/
+runbook-copilot/
 ├── app/
 │   ├── main.py
 │   ├── config.py
 │   ├── logging_config.py
-│   ├── api/ (routes/documents.py, routes/chat.py, dependencies.py)
-│   ├── services/ (chunking, embeddings, retrieval, generation, cache)
+│   ├── metrics.py
+│   ├── telemetry.py
+│   ├── api/ (routes/auth.py, routes/documents.py, routes/chat.py, dependencies.py)
+│   ├── services/ (chunking, embeddings, retrieval, generation, cache, citations, conversation, observability)
 │   ├── graph/ (workflow.py, state.py)
 │   └── db/ (models.py, session.py)
+├── frontend/
 ├── tests/
-├── deploy/nginx/nginx.conf
+├── deploy/nginx/nginx.conf (planned)
 ├── compose.yaml
-├── analytics.sql
+├── analytics.sql (planned)
 ├── .env.example
-└── requirements.txt
+└── Requirements.txt
 ```
 
 ## Quick start
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r Requirements.txt
 cp .env.example .env            # add GROQ_API_KEY
 docker compose up -d            # postgres, qdrant, redis, prometheus
 uvicorn app.main:app --reload   # docs at http://127.0.0.1:8000/docs
@@ -149,6 +152,10 @@ LANGFUSE_CAPTURE_IO=false
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| POST | `/auth/signup` | Register a new user and tenant |
+| POST | `/auth/signin` | Sign in and receive a JWT |
+| POST | `/auth/members` | Create a member user (admin only) |
+| POST | `/auth/change-password` | Change the current user's password |
 | POST | `/documents` | Upload a Markdown file |
 | GET | `/documents` | List the tenant's documents |
 | DELETE | `/documents/{id}` | Delete a document and its vectors |
@@ -156,7 +163,7 @@ LANGFUSE_CAPTURE_IO=false
 | POST | `/chat/stream` | Ask a question and receive SSE events |
 | GET | `/health` | Liveness check |
 
-Auth: send an `X-API-Key` header. PostgreSQL stores only SHA-256 key hashes and maps each key to `(tenant_id, role)`. Roles are `admin` (upload, list and delete documents) and `member` (ask questions only). Qdrant search and deletion always apply the authenticated tenant filter, and document ownership is stored in PostgreSQL.
+Auth: send either a JWT `Authorization: Bearer <token>` header (from `/auth/signup` or `/auth/signin`) or an `X-API-Key` header. PostgreSQL stores only SHA-256 key hashes and maps each key to `(tenant_id, role)`. Roles are `admin` (upload, list and delete documents) and `member` (ask questions only). Qdrant search and deletion always apply the authenticated tenant filter, and document ownership is stored in PostgreSQL.
 
 For local development, `.env.example` provides four `dev-only-*` keys for `acme` and `globex`; change these values in `.env` before sharing the service. Production startup rejects those development defaults. Set `ACME_ADMIN_API_KEY`, `ACME_MEMBER_API_KEY`, `GLOBEX_ADMIN_API_KEY`, and `GLOBEX_MEMBER_API_KEY` to distinct values of at least 16 characters. The app creates the `tenants`, `api_keys`, and `documents` tables and seeds the two tenants and configured keys at startup. Changing a configured key rotates it and revokes the prior key for that tenant and role.
 
@@ -172,10 +179,10 @@ curl -H 'X-API-Key: dev-only-acme-member-key-change-me' \
 ## Roadmap
 
 ### Phase 1: RAG basics (learn: chunking, embeddings, search, streaming, caching)
-- [ ] FastAPI app and config
+- [x] FastAPI app and config
 - [x] Upload, chunk (by header), embed, store in Qdrant with `tenant_id`
 - [x] Tenant-filtered search
-- [ ] Groq via LiteLLM, streamed over SSE with citations
+- [x] Groq via LiteLLM, streamed over SSE with citations
 - [x] Redis cache, with TTFT and cache-hit timing logged
 
 ### Phase 2: Agent and analytics (learn: graph state, fallbacks, window functions)

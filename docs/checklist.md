@@ -7,8 +7,8 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 ---
 
 ## Step 0: Setup
-- [x] Virtualenv created and `pip install -r requirements.txt` succeeds
-- [x] `compose.yaml` has `postgres`, `qdrant`, `redis`
+- [x] Virtualenv created and `pip install -r Requirements.txt` succeeds
+- [x] `compose.yaml` has `postgres`, `qdrant`, `redis`, `prometheus`
 - [x] `.env` created from `.env.example`, `GROQ_API_KEY` set
 - [x] `.gitignore` covers `.env`, `.venv/`, `__pycache__/`, local data folders
 - [x] `docker compose up -d` starts all three services
@@ -179,4 +179,4 @@ Tick a box only when it works and you can explain it. Do the steps in order. Det
 - [ ] No secrets in the repo or in logs
 - [ ] You can explain every line of the example log flow in `execution_plan.md`
 - [ ] README roadmap boxes ticked only for what is built and tested
-- [ ] `LICENSE` added before publishing
+- [x] `LICENSE` added before publishing

@@ -2,12 +2,12 @@
 
 ## Run locally
 `docker compose up -d`, then start the app.
-- Traces (Jaeger): http://localhost:16686
+- Traces: exported via OTLP (e.g. Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set in `.env`)
 - Metrics (Prometheus): http://localhost:9090
 
 ## Follow one request
 Each log line has `req_id`, `trace_id` and `span_id`.
-Copy `trace_id` into "Lookup by Trace ID" in Jaeger.
+Use `trace_id` to look up the request in your configured trace backend (e.g. Langfuse).
 Lines outside a traced request show `-`.
 
 ## Spans

@@ -56,7 +56,7 @@ def test_chat_uses_retrieved_context_and_configured_generation(monkeypatch):
     client, app = make_client([make_hit()])
     calls = {}
 
-    async def fake_generate(question, hits, *, model, timeout_seconds):
+    async def fake_generate(question, hits, *, model, timeout_seconds, capture_io=False):
         calls.update(question=question, hits=hits, model=model, timeout=timeout_seconds)
         return "Restore the previous release. [deploy.md#3]"
 

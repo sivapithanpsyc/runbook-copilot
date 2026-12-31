@@ -13,12 +13,13 @@ The example uses `/api`, which Vite proxies to `http://127.0.0.1:8000` during de
 ## Implemented API contract
 
 - `GET /health` for service availability.
-- `GET /documents`, `POST /documents` (`multipart/form-data`, field `file`) and `DELETE /documents/{document_id}`. The backend requires an admin key for these routes.
-- `POST /chat/stream` accepts `{ question, session_id? }` and emits `token`, `citation`, `done` and `error` SSE events. Conversation continuity uses the returned `session_id`; the backend does not expose a conversation list.
+- `POST /auth/signup`, `POST /auth/signin`, `POST /auth/members`, and `POST /auth/change-password` for JWT Bearer authentication and user management.
+- `GET /documents`, `POST /documents` (`multipart/form-data`, field `file`) and `DELETE /documents/{document_id}`. The backend requires an admin role/key for these routes.
+- `POST /chat/stream` accepts `{ question, session_id?, document_ids? }` and emits `token`, `citation`, `done` and `error` SSE events. Conversation continuity uses the returned `session_id`; the backend does not expose a conversation list.
 - `POST /chat` is available in the API client for non-streamed requests.
 
-The stream handler renders Markdown, associates citation events with their document source and allows a citation to filter the knowledge base. Tenant identity and authorization are derived by the backend from the API key.
+The stream handler renders Markdown, associates citation events with their document source and allows a citation to filter the knowledge base. Tenant identity and authorization are derived by the backend from the JWT or `X-API-Key`.
 
 ## Backend capabilities not currently available
 
-The current FastAPI application has no user login or registration, organization/team management, conversation listing, usage analytics, latency or TTFT endpoints. The frontend therefore uses API-key sign-in and directs users to their administrator for access; it marks the other surfaces as unavailable instead of simulating data or making unsupported requests. The API exposes no endpoint for reading an indexed document or citation chunk, so citations link to the matching file in the knowledge-base view rather than displaying source contents.
+The current FastAPI application has no conversation listing, usage analytics, latency or TTFT endpoints. The frontend marks those surfaces as unavailable instead of simulating data or making unsupported requests. The API exposes no endpoint for reading an indexed document or citation chunk, so citations link to the matching file in the knowledge-base view rather than displaying source contents.
