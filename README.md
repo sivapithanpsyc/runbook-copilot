@@ -99,17 +99,23 @@ runbookcopilot/
 └── requirements.txt
 ```
 
-## Quick start (planned)
-
-These files don't exist yet. Add them as you build each phase.
+## Quick start
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # add GROQ_API_KEY
-docker compose up -d postgres qdrant redis
+docker compose up -d            # postgres, qdrant, redis, jaeger, prometheus
 uvicorn app.main:app --reload   # docs at http://127.0.0.1:8000/docs
 ```
+
+To start only the core data stores without observability (`jaeger`, `prometheus`):
+
+```bash
+docker compose up -d postgres qdrant redis
+```
+
+Stop all services with `docker compose down`.
 
 Tables are created on startup with `Base.metadata.create_all()`. There are no migrations.
 

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
+from opentelemetry import trace
+
 
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
@@ -21,7 +23,7 @@ from app.services.embeddings import EmbeddingService, get_embedding_service
 
 
 logger = logging.getLogger("runbookcopilot")
-
+tracer = trace.get_tracer(__name__)
 
 @dataclass(frozen=True, slots=True)
 class SearchHit:
@@ -178,6 +180,7 @@ class RetrievalService:
             took_ms,
         )
 
+    @tracer.start_as_current_span("qdrant.upsert_chunks")
     def upsert_chunks(
         self,
         chunks: list[Chunk],
@@ -311,14 +314,17 @@ class RetrievalService:
 
         qdrant_started = time.perf_counter()
         try:
-            response = self._client.query_points(
-                collection_name=self.collection_name,
-                query=query_vector,
-                query_filter=models.Filter(must=must_conditions),
-                limit=limit,
-                with_payload=True,
-                with_vectors=False,
-            )
+            with tracer.start_as_current_span("qdrant.search") as span:
+                response = self._client.query_points(
+                    collection_name=self.collection_name,
+                    query=query_vector,
+                    query_filter=models.Filter(must=must_conditions),
+                    limit=limit,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+                span.set_attribute("retrieval.hits", len(response.points))
+                
         except Exception as exc:
             took_ms = (time.perf_counter() - started) * 1000
             logger.error(

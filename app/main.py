@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from app.graph.workflow import build_chat_graph
 from fastapi.middleware.cors import CORSMiddleware
-
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 
 from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -21,6 +21,7 @@ from app.logging_config import configure_logging, request_id_var
 from app.services.embeddings import get_embedding_service
 from app.services.retrieval import get_retrieval_service
 from app.services.cache import AnswerCache
+from app.telemetry import setup_telemetry
 
 logger = logging.getLogger("runbookcopilot")
 
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     app.state.settings = settings
     database_engine = make_engine(settings.database_url)
+    SQLAlchemyInstrumentor().instrument(engine=database_engine)
     app.state.db_engine = database_engine
     app.state.session_factory = initialize_database(database_engine)
     logger.info(
@@ -138,6 +140,7 @@ app.add_middleware(RequestLoggingMiddleware)
 app.include_router(documents_router)
 app.include_router(chat_router)
 app.include_router(auth_router)
+setup_telemetry(app)
 
 
 @app.get("/health")

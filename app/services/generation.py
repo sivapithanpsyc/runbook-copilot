@@ -21,6 +21,7 @@ from litellm import acompletion
 from langchain_litellm import ChatLiteLLM
 
 from app.services.retrieval import SearchHit
+from app.metrics import completion_tokens_total
 
 
 logger = logging.getLogger("runbookcopilot")
@@ -386,6 +387,8 @@ async def stream_answer(
                         yield content
         if not first_token_logged:
             logger.info("llm.first_token model=%s ttft_ms=none", model)
+        if completion_tokens is not None:
+            completion_tokens_total.add(completion_tokens, {"model": model})    
         logger.info(
             "llm.done model=%s completion_tokens=%s llm_ms=%.2f",
             model,

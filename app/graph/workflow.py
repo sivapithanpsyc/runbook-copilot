@@ -1,13 +1,16 @@
 """LangGraph workflow nodes for grounded chat."""
 
 import logging
+import time
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from starlette.concurrency import run_in_threadpool
+from opentelemetry import trace
 
 from app.graph.state import ChatState
 from app.services.citations import CitationFilter
+from app.metrics import graph_runs, ttft
 from app.services.generation import (
     FALLBACK_ANSWER,
     make_streaming_chain,
@@ -16,6 +19,7 @@ from app.services.generation import (
 from app.services.retrieval import SearchHit, TenantQdrantRetriever
 
 logger = logging.getLogger("runbookcopilot")
+tracer = trace.get_tracer(__name__)
 
 MAX_QUESTION_LENGTH = 4000
 INJECTION_PHRASES = (
@@ -53,10 +57,12 @@ def make_retrieve_node(retrieval_service, top_k: int):
             top_k=top_k,
             document_ids=state.get("document_ids"),
         )
-        documents = await run_in_threadpool(
-            retriever.invoke,
-            state["question"],
-        )
+        with tracer.start_as_current_span("graph.retrieve"):
+            documents = await run_in_threadpool(
+                retriever.invoke,
+                state["question"],
+            )
+                
         chunks = [
             SearchHit(
                 point_id=document.metadata["point_id"],
@@ -124,6 +130,8 @@ def finalize(state: ChatState) -> dict[str, str]:
     }
     path = paths[decision]
     logger.info("graph.done path=%s", path)
+    trace.get_current_span().set_attribute("rag.path", path)
+    graph_runs.add(1, {"path": path})
     return {"path": path}
 
 
@@ -139,21 +147,29 @@ def make_respond_node(settings):
         token_count = 0
         writer = get_stream_writer()
 
-        async for raw_text in stream_answer(
-            state["question"],
-            hits,
-            model=settings.llm_model,
-            timeout_seconds=settings.llm_timeout_seconds,
-            history=state.get("history", []),
-            chain=chain,
-        ):
-            if not raw_text:
-                continue
-            token_count += 1
-            text = citation_filter.feed(raw_text)
-            if text:
-                answer_parts.append(text)
-                writer({"type": "token", "text": text})
+        with tracer.start_as_current_span("llm.chat") as span:      
+            span.set_attribute("gen_ai.request.model", settings.llm_model)  
+            started = time.perf_counter()                           
+
+            async for raw_text in stream_answer(
+                state["question"],
+                hits,
+                model=settings.llm_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+                history=state.get("history", []),
+                chain=chain,
+            ):
+                if not raw_text:
+                    continue
+                if token_count == 0:                                
+                    ttft_ms = (time.perf_counter() - started) * 1000
+                    span.set_attribute("llm.ttft_ms", ttft_ms) 
+                    ttft.record(ttft_ms)     
+                token_count += 1
+                text = citation_filter.feed(raw_text)
+                if text:
+                    answer_parts.append(text)
+                    writer({"type": "token", "text": text})
 
         pending = citation_filter.finish()
         if pending:
@@ -174,7 +190,6 @@ def make_respond_node(settings):
         return {"answer": "".join(answer_parts), "citations": citations}
 
     return respond
-
 
 def build_chat_graph(retrieval_service, settings, min_score: float):
     graph = StateGraph(ChatState)
