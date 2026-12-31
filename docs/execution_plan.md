@@ -39,12 +39,12 @@ This matches the README, with one addition: `app/logging_config.py`.
 
 ```text
 app/
-  main.py  config.py  logging_config.py
-  api/ routes/{documents,chat}.py  dependencies.py
-  services/ {chunking,embeddings,retrieval,generation,cache}.py
+  main.py  config.py  logging_config.py  metrics.py  telemetry.py
+  api/ routes/{auth,documents,chat}.py  dependencies.py
+  services/ {chunking,embeddings,retrieval,generation,cache,citations,conversation,observability}.py
   graph/ {workflow,state}.py
   db/ {models,session}.py
-tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
+frontend/  tests/   deploy/nginx/nginx.conf (planned)   analytics.sql (planned)   compose.yaml
 ```
 
 ## Step overview
@@ -75,8 +75,8 @@ tests/   deploy/nginx/nginx.conf   analytics.sql   compose.yaml
 **Learn:** What each service is for. Qdrant holds vectors, Redis holds the cache, and Postgres holds relational data.
 
 **Do:**
-- Create the virtualenv and run `pip install -r requirements.txt`.
-- Write `compose.yaml` with `postgres`, `qdrant` and `redis`.
+- Create the virtualenv and run `pip install -r Requirements.txt`.
+- Write `compose.yaml` with `postgres`, `qdrant`, `redis`, and `prometheus`.
 - Copy `.env.example` to `.env` and set `GROQ_API_KEY`.
 
 **Verify:**

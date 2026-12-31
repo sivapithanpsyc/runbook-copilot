@@ -7,12 +7,14 @@ import math
 import os
 import time
 from collections.abc import AsyncIterator, Sequence
+from datetime import datetime, timezone
 from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from opentelemetry import trace
 
 load_dotenv()
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
@@ -135,6 +137,12 @@ def _usage_value(usage: Any, name: str) -> int:
 def _stream_completion_tokens(chunk: Any) -> int | None:
     """Read provider-reported output token usage without estimating it."""
 
+    return _stream_token_count(chunk, ("output_tokens", "completion_tokens"))
+
+
+def _stream_token_count(chunk: Any, names: tuple[str, ...]) -> int | None:
+    """Read a provider-reported token count from common SDK response shapes."""
+
     candidates = [
         getattr(chunk, "usage_metadata", None),
         getattr(chunk, "usage", None),
@@ -145,7 +153,7 @@ def _stream_completion_tokens(chunk: Any) -> int | None:
     for usage in candidates:
         if usage is None:
             continue
-        for name in ("output_tokens", "completion_tokens"):
+        for name in names:
             value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
             try:
                 if value is not None:
@@ -153,6 +161,15 @@ def _stream_completion_tokens(chunk: Any) -> int | None:
             except (TypeError, ValueError):
                 continue
     return None
+
+
+def _record_completion_start() -> None:
+    """Map the first streamed token timestamp into Langfuse's generation field."""
+
+    trace.get_current_span().set_attribute(
+        "langfuse.observation.completion_start_time",
+        datetime.now(timezone.utc).isoformat(),
+    )
 
 
 def _chat_model(model: str, timeout_seconds: float) -> ChatLiteLLM:
@@ -174,12 +191,16 @@ class _StreamUsageCallback(AsyncCallbackHandler):
 
     def __init__(self) -> None:
         self.completion_tokens: int | None = None
+        self.prompt_tokens: int | None = None
 
     async def on_llm_new_token(self, token: str, *, chunk: Any = None, **kwargs: Any) -> None:
         if chunk is not None:
             count = _stream_completion_tokens(chunk)
             if count is not None:
                 self.completion_tokens = count
+            prompt_count = _stream_token_count(chunk, ("input_tokens", "prompt_tokens"))
+            if prompt_count is not None:
+                self.prompt_tokens = prompt_count
 
     async def on_llm_end(self, response: Any, **kwargs: Any) -> None:
         for generations in getattr(response, "generations", []):
@@ -189,6 +210,11 @@ class _StreamUsageCallback(AsyncCallbackHandler):
                     count = _stream_completion_tokens(message)
                     if count is not None:
                         self.completion_tokens = count
+                    prompt_count = _stream_token_count(
+                        message, ("input_tokens", "prompt_tokens")
+                    )
+                    if prompt_count is not None:
+                        self.prompt_tokens = prompt_count
 
 
 def _is_rate_limit(error: Exception) -> bool:
@@ -211,6 +237,7 @@ async def generate_answer(
     model: str,
     timeout_seconds: float,
     history: Sequence[dict[str, str]] = (),
+    capture_io: bool = False,
 ) -> str:
     """Generate one answer from retrieved chunks, returning no raw provider errors."""
 
@@ -289,6 +316,21 @@ async def generate_answer(
         )
         raise GenerationProviderError("The language model returned an empty response")
 
+    span = trace.get_current_span()
+    span.set_attribute("gen_ai.operation.name", "chat")
+    span.set_attribute("gen_ai.provider.name", model.split("/", 1)[0])
+    span.set_attribute("gen_ai.request.model", model)
+    span.set_attribute("langfuse.observation.prompt.name", "runbook-copilot-grounded-answer")
+    if capture_io:
+        span.set_attribute("langfuse.observation.input", json.dumps(messages, ensure_ascii=False))
+        span.set_attribute("langfuse.observation.output", json.dumps(content.strip(), ensure_ascii=False))
+    input_tokens = _usage_value(usage, "prompt_tokens") or _usage_value(usage, "input_tokens")
+    output_tokens = _usage_value(usage, "completion_tokens") or _usage_value(usage, "output_tokens")
+    if input_tokens:
+        span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+    if output_tokens:
+        span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+
     logger.info(
         "llm.done model=%s prompt_tokens=%d completion_tokens=%d llm_ms=%.2f",
         model,
@@ -307,11 +349,16 @@ async def stream_answer(
     timeout_seconds: float,
     history: Sequence[dict[str, str]] = (),
     chain: Any = None,
+    capture_io: bool = False,
 ) -> AsyncIterator[str]:
     """Stream generated text deltas while enforcing an overall timeout."""
 
     prompt_inputs = _build_prompt_inputs(question, chunks, history)
     messages = build_messages(question, chunks, history)
+    span = trace.get_current_span()
+    span.set_attribute("langfuse.observation.prompt.name", "runbook-copilot-grounded-answer")
+    if capture_io:
+        span.set_attribute("langfuse.observation.input", json.dumps(messages, ensure_ascii=False))
     prompt_chars = sum(len(message["content"]) for message in messages)
     logger.info(
         "prompt.built chunks=%d prompt_chars=%d est_tokens=%d",
@@ -323,7 +370,9 @@ async def stream_answer(
 
     started = time.perf_counter()
     first_token_logged = False
+    input_tokens: int | None = None
     completion_tokens: int | None = None
+    captured_output: list[str] = []
     try:
         async with asyncio.timeout(timeout_seconds):
             if chain is not None:
@@ -334,14 +383,18 @@ async def stream_answer(
                 ):
                     if isinstance(content, str) and content:
                         if not first_token_logged:
+                            _record_completion_start()
                             logger.info(
                                 "llm.first_token model=%s ttft_ms=%.2f",
                                 model,
                                 (time.perf_counter() - started) * 1000,
                             )
                             first_token_logged = True
+                        if capture_io:
+                            captured_output.append(content)
                         yield content
                 completion_tokens = usage_callback.completion_tokens
+                input_tokens = usage_callback.prompt_tokens
             elif acompletion is not _DEFAULT_ACOMPLETION:
                 # Keep the original mock seam so existing tests stay unchanged.
                 response = await acompletion(
@@ -355,6 +408,11 @@ async def stream_answer(
                     reported_tokens = _stream_completion_tokens(chunk)
                     if reported_tokens is not None:
                         completion_tokens = reported_tokens
+                    reported_input_tokens = _stream_token_count(
+                        chunk, ("input_tokens", "prompt_tokens")
+                    )
+                    if reported_input_tokens is not None:
+                        input_tokens = reported_input_tokens
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         # Some providers send a final usage-only chunk without choices.
@@ -363,32 +421,58 @@ async def stream_answer(
                     content = getattr(delta, "content", None)
                     if isinstance(content, str) and content:
                         if not first_token_logged:
+                            _record_completion_start()
                             logger.info(
                                 "llm.first_token model=%s ttft_ms=%.2f",
                                 model,
                                 (time.perf_counter() - started) * 1000,
                             )
                             first_token_logged = True
+                        if capture_io:
+                            captured_output.append(content)
                         yield content
             else:
                 async for chunk in _chat_model(model, timeout_seconds).astream(messages):
                     reported_tokens = _stream_completion_tokens(chunk)
                     if reported_tokens is not None:
                         completion_tokens = reported_tokens
+                    reported_input_tokens = _stream_token_count(
+                        chunk, ("input_tokens", "prompt_tokens")
+                    )
+                    if reported_input_tokens is not None:
+                        input_tokens = reported_input_tokens
                     content = chunk.content
                     if isinstance(content, str) and content:
                         if not first_token_logged:
+                            _record_completion_start()
+                            ttft_ms = (time.perf_counter() - started) * 1000
                             logger.info(
                                 "llm.first_token model=%s ttft_ms=%.2f",
                                 model,
-                                (time.perf_counter() - started) * 1000,
+                                ttft_ms,
                             )
                             first_token_logged = True
+                        if capture_io:
+                            captured_output.append(content)
                         yield content
         if not first_token_logged:
             logger.info("llm.first_token model=%s ttft_ms=none", model)
         if completion_tokens is not None:
             completion_tokens_total.add(completion_tokens, {"model": model})    
+            trace.get_current_span().set_attribute(
+                "gen_ai.usage.output_tokens",
+                completion_tokens,
+            )
+        if input_tokens is not None:
+            trace.get_current_span().set_attribute(
+                "gen_ai.usage.input_tokens",
+                input_tokens,
+            )
+        if capture_io:
+            trace.get_current_span().set_attribute(
+                "langfuse.observation.output",
+                json.dumps("".join(captured_output), ensure_ascii=False),
+            )
         logger.info(
             "llm.done model=%s completion_tokens=%s llm_ms=%.2f",
             model,
